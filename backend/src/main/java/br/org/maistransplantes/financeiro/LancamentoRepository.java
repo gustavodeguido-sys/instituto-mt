@@ -1,6 +1,7 @@
 package br.org.maistransplantes.financeiro;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -8,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import br.org.maistransplantes.financeiro.enums.CategoriaDespesa;
 import br.org.maistransplantes.financeiro.enums.TipoLancamento;
 
 public interface LancamentoRepository extends JpaRepository<Lancamento, UUID> {
@@ -32,5 +34,10 @@ public interface LancamentoRepository extends JpaRepository<Lancamento, UUID> {
             WHERE l.evento.id = :eventoId AND l.tipo = :tipo
             """)
     long somarPorEventoETipo(@Param("eventoId") UUID eventoId, @Param("tipo") TipoLancamento tipo);
+
+    List<Lancamento> findByCategoriaInAndDataBetweenOrderByDataAsc(
+        Collection<CategoriaDespesa> categorias, LocalDate inicio, LocalDate fim);
+    // uso: findByCategoriaInAndDataBetweenOrderByDataAsc(
+    //          List.of(CategoriaDespesa.ALIMENTACAO, CategoriaDespesa.LIMPEZA), inicio, fim)
 
 }
