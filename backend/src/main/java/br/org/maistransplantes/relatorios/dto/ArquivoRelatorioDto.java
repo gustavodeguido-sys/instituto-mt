@@ -22,7 +22,8 @@ public record ArquivoRelatorioDto(
         return new ArquivoRelatorioDto(a.getId(), a.getNome()
                     , a.getCategoria(), a.getFormato(), a.getTamanhoKb(),
                     a.getPeriodoInicio(), a.getPeriodoFim(), a.getGeradoPor(), 
-                    )
+                    a.getCaminho()
+                    );
     }
     
 }
