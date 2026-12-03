@@ -2,17 +2,20 @@ package br.org.maistransplantes.relatorios;
 
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collector;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import br.org.maistransplantes.relatorios.dto.ArquivoRelatorioDto;
 import br.org.maistransplantes.relatorios.dto.CategoriaRelatorioDto;
 import br.org.maistransplantes.relatorios.enums.CategoriaRelatorio;
 import br.org.maistransplantes.relatorios.enums.FormatoRelatorio;
@@ -34,9 +37,9 @@ public class RelatorioService {
         this.repository = repository;
         this.fontes = fontes.stream()
             .collect(Collectors.toMap(FonteRelatorio::categoria, fonte -> fonte));
-            this.exportadores = exportadores.stream()
+        this.exportadores = exportadores.stream()
             .collect(Collectors.toMap(Exportador::formato, exportador -> exportador));
-            this.pasta = Path.of(pasta);
+        this.pasta = Path.of(pasta);
     }
 
     @Transactional(readOnly = true)
@@ -44,13 +47,38 @@ public class RelatorioService {
         LocalDate inicio = mes.atDay(1);
         LocalDate fim = mes.atEndOfMonth();
         List<ArquivoRelatorio> resumoMes = repository.buscarDoPeriodo(inicio, fim);
-        var totaisCategoria = resumoMes.stream()
+        Map<CategoriaRelatorio, List<ArquivoRelatorio>> porCategoria = resumoMes.stream()
                         .collect(Collectors.groupingBy(ArquivoRelatorio::getCategoria));
 
         return Arrays.stream(CategoriaRelatorio.values())
-                .map()
+                .map(categoria -> {
+                    List<ArquivoRelatorio> arquivos = porCategoria.getOrDefault(categoria, List.of());
+                    LocalDate atualizadoEm = arquivos.stream()
+                                .map(ArquivoRelatorio::getCriadoEm)
+                                .max(Comparator.naturalOrder())
+                                .map(LocalDateTime::toLocalDate)
+                                .orElse(null);
 
+                    return new CategoriaRelatorioDto(categoria, arquivos.size(), atualizadoEm, null);
+                }
+                ).toList();        
+    }
+
+    @Transactional(readOnly = true)
+    public List<ArquivoRelatorioDto> recentes(int limite) {
+        List<ArquivoRelatorio> buscarRecentes = repository.findByOrderByCriadoEmDesc(Limit.of(limite));
+        return buscarRecentes.stream().map(ArquivoRelatorioDto::de).toList();
+    }
+
+    public List<ArquivoRelatorioDto> listar(YearMonth mes, CategoriaRelatorio categoria) {
+        LocalDate inicio = mes.atDay(1);
+        LocalDate fim = mes.atEndOfMonth();
         
+        if(categoria == null) {
+            repository.buscarDoPeriodo(inicio, fim);
+        } else {
+            
+        }
     }
     
 }
