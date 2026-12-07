@@ -4,8 +4,20 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 public enum FormatoRelatorio {
-    PDF,
-    XLSX;
+    // Cada formato guarda seu tipo MIME: é ele que diz ao navegador que tipo
+    // de arquivo está chegando no download (Content-Type).
+    PDF("application/pdf"),
+    XLSX("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+
+    private final String tipoMime;
+
+    FormatoRelatorio(String tipoMime) {
+        this.tipoMime = tipoMime;
+    }
+
+    public String tipoMime() {
+        return tipoMime;
+    }
 
     @JsonValue 
     public String toLowerCase() {

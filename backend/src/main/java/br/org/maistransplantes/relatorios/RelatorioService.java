@@ -1,8 +1,10 @@
 package br.org.maistransplantes.relatorios;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.sql.Date;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
@@ -19,9 +21,11 @@ import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import br.org.maistransplantes.common.RecursoNaoEncontradoException;
 import br.org.maistransplantes.common.RegraNegocioException;
 import br.org.maistransplantes.relatorios.dto.ArquivoRelatorioDto;
 import br.org.maistransplantes.relatorios.dto.CategoriaRelatorioDto;
+import br.org.maistransplantes.relatorios.dto.DownloadRelatorio;
 import br.org.maistransplantes.relatorios.dto.NovoRelatorioDto;
 import br.org.maistransplantes.relatorios.enums.CategoriaRelatorio;
 import br.org.maistransplantes.relatorios.enums.FormatoRelatorio;
@@ -35,6 +39,7 @@ public class RelatorioService {
     private final Map<CategoriaRelatorio, FonteRelatorio> fontes;
     private final Map<FormatoRelatorio, Exportador> exportadores; 
     private final Path pasta;
+    private static final DateTimeFormatter FMT_DATA = DateTimeFormatter.ofPattern("dd-MM-yyyy");
 
     public RelatorioService(ArquivoRelatorioRepository repository, 
                             List<FonteRelatorio> fontes, 
@@ -113,21 +118,72 @@ public class RelatorioService {
 
         TabelaRelatorio tabela = fonteEscolhida.montar(dados.periodoInicio(), dados.periodoFim());
         byte[] bytes = exportador.exportar(tabela);
-
-        DateTimeFormatter fmtData = DateTimeFormatter.ofPattern("dd/MM/yyyy");
-        DateTimeFormatter fmtTimeStamp = DateTimeFormatter.ofPattern("ddMMyyyy_HHmmss");
-        String timeStamp = LocalDateTime.now().format(fmtTimeStamp);
         
         String nomeDisco = UUID.randomUUID() + "." + dados.formato().extensao();
-
-        String nomeArquivo = String.format(dados.categoria().toString(), dados.periodoInicio(), dados.periodoFim(),
-                                            timeStamp);
+        Path arquivo = pasta.resolve(nomeDisco);
+        String nomeArquivo = String.format("%s - %s a %s",
+        dados.categoria().toKebabCase(), dados.periodoInicio().format(FMT_DATA), dados.periodoFim().format(FMT_DATA) );
 
         try {
             Files.createDirectories(pasta);
             Files.write(arquivo, bytes);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Não foi possível salvar o relatório ", e);
+        }
+        
+        int tamanhoKb = (int) Math.ceil(bytes.length / 1024.0);
+
+        ArquivoRelatorio relatorio = new ArquivoRelatorio(
+            nomeArquivo,
+            dados.categoria(),
+            dados.formato(),
+            tamanhoKb,
+            dados.periodoInicio(),
+            dados.periodoFim(),
+            geradoPor,
+            nomeDisco
+        );
+
+        try {
+            ArquivoRelatorio salvo = repository.saveAndFlush(relatorio);
+            return ArquivoRelatorioDto.de(salvo); 
+        } catch (RuntimeException e) {
+            try {
+                Files.deleteIfExists(arquivo);
+            } catch (IOException ignorada) {
+                
+            }
+            throw e;
         }
 
 
+    }
+
+    // readOnly: só consulta o banco; o arquivo em si é lido do disco.
+    @Transactional(readOnly = true)
+    public DownloadRelatorio baixar(UUID id) {
+        // findById devolve Optional: orElseThrow transforma "não achou" em 404
+        // (via TratadorDeErros) sem precisar de if/null.
+        ArquivoRelatorio relatorio = repository.findById(id)
+            .orElseThrow(() -> new RecursoNaoEncontradoException("Relatório não encontrado."));
+
+        // "caminho" guarda só o nome gerado (UUID.extensão), nunca um caminho
+        // vindo do usuário, então resolver dentro da pasta é seguro.
+        Path arquivo = pasta.resolve(relatorio.getCaminho());
+
+        byte[] bytes;
+        try {
+            bytes = Files.readAllBytes(arquivo);
+        } catch (NoSuchFileException e) {
+            // O registro existe no banco, mas o arquivo sumiu da pasta
+            // (apagado à mão, pasta trocada…): para quem pediu, também é 404.
+            throw new RecursoNaoEncontradoException("O arquivo deste relatório não está mais disponível.");
+        } catch (IOException e) {
+            throw new UncheckedIOException("Não foi possível ler o relatório.", e);
+        }
+
+        FormatoRelatorio formato = relatorio.getFormato();
+        String nomeArquivo = relatorio.getNome() + "." + formato.extensao();
+        return new DownloadRelatorio(nomeArquivo, formato.tipoMime(), bytes);
     }
 }
