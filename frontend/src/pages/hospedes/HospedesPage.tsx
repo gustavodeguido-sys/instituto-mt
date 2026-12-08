@@ -21,6 +21,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { formatarData } from '@/lib/datas'
 import { buscarHospedes, buscarResumoHospedes } from '@/services/HospedesService'
 import type {
   FiltroHospedes,
@@ -325,7 +326,9 @@ export default function HospedesPage() {
                       <p className="text-slate-500">{hospede.parentesco ?? '—'}</p>
                     </TableCell>
                     <TableCell className="text-slate-700">{hospede.quarto}</TableCell>
-                    <TableCell className="text-slate-700">{hospede.dataEntrada}</TableCell>
+                    <TableCell className="text-slate-700">
+                      {formatarData(hospede.dataEntrada)}
+                    </TableCell>
                     <TableCell>
                       <span
                         className={`rounded-md px-2 py-0.5 text-[0.9em] font-medium

@@ -32,8 +32,11 @@ public class ResumoService {
                             .filter(h -> h.getDataEntrada().equals(hoje))
                             .count();
 
-        var proximasHospedagens = ativas.stream().map(ProximaHospedagemDto::de).toList();
-        hospedagem.findByDataSaidaIsNullAndDataEntradaAfterOrderByDataEntradaAsc(hoje);
+        // Próximas = entrada depois de hoje (reservas). Vêm de outra consulta, não das ativas:
+        // as ativas já entraram, por isso uma reserva nunca apareceria se partisse delas.
+        var proximasHospedagens = hospedagem
+            .findByDataSaidaIsNullAndDataEntradaAfterOrderByDataEntradaAsc(hoje)
+            .stream().map(ProximaHospedagemDto::de).toList();
         
         // Os números vêm do resumo de hóspedes (r). 100.0 força a conta em double, para
         // não truncar (ex.: 7 * 100 / 12 = 58 em long, mas 58,3 -> arredonda para 58).

@@ -1,8 +1,7 @@
+import { api } from "@/lib/api";
 import type { ResumoDashboard } from "@/types/dashboard";
 
-// Ainda não há backend: null significa "sem dados" e a página mostra
-// os cards e listas vazios. Quando a API existir, trocar por um fetch
-// que devolva o ResumoDashboard.
-export async function buscarResumo(): Promise<ResumoDashboard | null> {
-    return null
+// Cards, hospedagens atuais e próximas chegadas da tela Resumo.
+export async function buscarResumo(): Promise<ResumoDashboard> {
+    return api<ResumoDashboard>('/dashboard/resumo')
 }

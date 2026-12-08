@@ -9,8 +9,8 @@ import {
   UsersRound,
   type LucideIcon,
 } from 'lucide-react'
-import AddCheckIn from '@/components/AddCheckIn'
 import { EstadoVazio } from '@/components/EstadoVazio'
+import NovoHospedeBtn from '@/components/NovoHospedeBtn'
 import { ProgressLabel, ProgressTrack, ProgressValue } from '@/components/ui/progress'
 import {
   Table,
@@ -20,45 +20,43 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { formatarData } from '@/lib/datas'
 import { buscarResumo } from '@/services/DashboardService'
-import { buscarResumoOcupacao } from '@/services/OcupacaoService'
 import type { ResumoDashboard } from '@/types/dashboard'
 import type { OcupacaoResumo } from '@/types/ocupacao'
 import './ResumoPage.css'
 
 export default function ResumoPage() {
-  // useState: dados vindos dos services. Ficam null enquanto não há API,
-  // e a tela mostra cards, listas e barra de ocupação vazios.
+  // useState: dados vindos do service. Ficam null até a API responder.
   const [resumo, setResumo] = useState<ResumoDashboard | null>(null)
-  const [ocupacao, setOcupacao] = useState<OcupacaoResumo | null>(null)
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState<string | null>(null)
+  // useState: contador que, ao mudar, faz o useEffect buscar de novo
+  // (o check-in incrementa para a tela mostrar a nova hospedagem).
+  const [versao, setVersao] = useState(0)
 
-  // useEffect com [] roda uma única vez, quando a página aparece:
-  // busca o resumo e a ocupação em paralelo e guarda o resultado no estado.
+  // useEffect com [versao]: roda quando a página aparece e a cada novo check-in.
   useEffect(() => {
-    async function carregarDados() {
-      try {
-        const [dadosResumo, dadosOcupacao] = await Promise.all([
-          buscarResumo(),
-          buscarResumoOcupacao(),
-        ])
-        setResumo(dadosResumo)
-        setOcupacao(dadosOcupacao)
-      } catch {
-        setErro('Não foi possível carregar o resumo.')
-      } finally {
-        setCarregando(false)
-      }
-    }
-    carregarDados()
-  }, [])
+    let cancelado = false // descarta resposta antiga se outra busca começar
+    buscarResumo()
+      .then((dados) => { if (!cancelado) { setResumo(dados); setErro(null) } })
+      .catch(() => { if (!cancelado) setErro('Não foi possível carregar o resumo.') })
+      .finally(() => { if (!cancelado) setCarregando(false) })
+    return () => { cancelado = true }
+  }, [versao])
 
   if (carregando) return <p>Carregando resumo...</p>
   if (erro) return <p role="alert">{erro}</p>
 
   const hospedagens = resumo?.hospedagens ?? []
   const proximasHospedagens = resumo?.proximasHospedagens ?? []
+
+  // A ocupação sai do próprio resumo (ainda não há GET /api/ocupacao separado).
+  const ocupacao: OcupacaoResumo | null = resumo && {
+    pacientes: resumo.pacientesHospedados,
+    acompanhantes: resumo.acompanhantes,
+    vagasLivres: resumo.vagasLivres,
+  }
 
   // Largura de cada cor na barra de ocupação, em % da capacidade.
   // Sem dados, a capacidade é 0 e a barra fica vazia.
@@ -117,7 +115,9 @@ export default function ResumoPage() {
             Visão geral do sistema
           </p>
         </div>
-        <AddCheckIn
+        <NovoHospedeBtn
+          rotulo="Novo check-in"
+          onCadastrado={() => setVersao((v) => v + 1)}
           className="h-[4vh] min-h-8 bg-blue-600 px-3 text-[clamp(12px,0.95vw,15px)]
             text-white hover:bg-blue-700"
         />
@@ -203,7 +203,7 @@ export default function ResumoPage() {
                       <TableCell className="text-slate-700">{hospedagem.acompanhante}</TableCell>
                       <TableCell className="text-slate-700">{hospedagem.quarto}</TableCell>
                       <TableCell className="pr-[1.4vw] text-slate-700">
-                        {hospedagem.dataEntrada}
+                        {formatarData(hospedagem.dataEntrada)}
                       </TableCell>
                     </TableRow>
                   ))
@@ -246,7 +246,7 @@ export default function ResumoPage() {
                     <p className="font-bold text-slate-800">{proxima.paciente}</p>
                     <p className="text-slate-500">Quarto {proxima.quarto}</p>
                   </div>
-                  <span className="text-slate-600">{proxima.dataPrevista}</span>
+                  <span className="text-slate-600">{formatarData(proxima.dataPrevista)}</span>
                 </li>
               ))}
             </ul>

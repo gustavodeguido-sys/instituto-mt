@@ -36,9 +36,16 @@ const opcoesQuarto = NUMEROS_QUARTO.map((numero) => ({ value: numero, label: `Qu
 interface NovoHospedeBtnProps {
   className?: string;
   onCadastrado?: () => void;
+  // Texto do botão: o mesmo cadastro é o "Adicionar hóspede" da tela Hóspedes
+  // e o "Novo check-in" da tela Resumo.
+  rotulo?: string;
 }
 
-export default function NovoHospedeBtn({ className, onCadastrado }: NovoHospedeBtnProps) {
+export default function NovoHospedeBtn({
+  className,
+  onCadastrado,
+  rotulo = 'Adicionar hóspede',
+}: NovoHospedeBtnProps) {
   // useState: controla se o modal está aberto. O Dialog avisa as mudanças
   // (clicar fora, ESC, botão fechar) via onOpenChange, que atualiza este estado.
   const [open, setOpen] = useState(false);
@@ -94,7 +101,7 @@ export default function NovoHospedeBtn({ className, onCadastrado }: NovoHospedeB
         render={
           <Button type="button" className={className}>
             <Plus />
-            Adicionar hóspede
+            {rotulo}
           </Button>
         }
       />

@@ -23,8 +23,12 @@ export default function RelatoriosPage() {
   const [recentes, setRecentes] = useState<ArquivoRelatorio[]>([])
   const [carregandoRecentes, setCarregandoRecentes] = useState(true)
   const [erroRecentes, setErroRecentes] = useState<string | null>(null)
+  // useState: contador que, ao mudar, faz os useEffects buscarem de novo
+  // (o modal incrementa depois de gerar um relatório).
+  const [versao, setVersao] = useState(0)
 
-  // useEffect com [mes]: busca os números dos cards de novo sempre que o mês muda.
+  // useEffect com [mes, versao]: busca os números dos cards de novo sempre que o mês
+  // muda ou um relatório é gerado.
   // A flag `cancelado` descarta a resposta de um mês antigo caso o usuário
   // troque de mês antes da requisição anterior terminar.
   useEffect(() => {
@@ -42,14 +46,15 @@ export default function RelatoriosPage() {
     return () => {
       cancelado = true
     }
-  }, [mes])
+  }, [mes, versao])
 
-  // useEffect com []: os relatórios recentes não dependem do mês,
-  // então são buscados uma única vez, quando a página aparece.
+  // useEffect com [versao]: os relatórios recentes não dependem do mês; são buscados
+  // quando a página aparece e de novo a cada relatório gerado.
   useEffect(() => {
     async function carregarRecentes() {
       try {
         setRecentes(await buscarRelatoriosRecentes())
+        setErroRecentes(null)
       } catch {
         setErroRecentes('Não foi possível carregar os relatórios recentes.')
       } finally {
@@ -57,7 +62,7 @@ export default function RelatoriosPage() {
       }
     }
     carregarRecentes()
-  }, [])
+  }, [versao])
 
   // useMemo: transforma a lista da API em um objeto indexado pelo id,
   // para cada card achar seus dados direto (resumoPorId['compras']).
@@ -90,6 +95,7 @@ export default function RelatoriosPage() {
         <div className="flex items-center gap-[0.6vw]">
           <SeletorMes value={mes} onChange={setMes} />
           <NovoRelatorioBtn
+            onGerado={() => setVersao((v) => v + 1)}
             className="h-[4vh] min-h-8 bg-blue-600 px-3 text-[clamp(12px,0.95vw,15px)]
               text-white hover:bg-blue-700"
           />

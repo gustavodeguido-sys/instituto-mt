@@ -29,9 +29,12 @@ export default function RelatorioCategoriaPage() {
   const [arquivos, setArquivos] = useState<ArquivoRelatorio[]>([])
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState<string | null>(null)
+  // useState: contador que, ao mudar, faz o useEffect buscar de novo
+  // (o modal incrementa depois de gerar um relatório).
+  const [versao, setVersao] = useState(0)
 
-  // useEffect com [mes, categoria]: busca os arquivos de novo sempre que o mês
-  // ou a categoria mudam. A flag `cancelado` descarta respostas antigas caso
+  // useEffect com [mes, categoria, versao]: busca os arquivos de novo sempre que o mês
+  // ou a categoria mudam, ou quando um relatório é gerado. A flag `cancelado` descarta respostas antigas caso
   // o usuário troque de mês antes da requisição anterior terminar.
   useEffect(() => {
     let cancelado = false
@@ -53,7 +56,7 @@ export default function RelatorioCategoriaPage() {
     return () => {
       cancelado = true
     }
-  }, [mes, categoria?.id])
+  }, [mes, categoria?.id, versao])
 
   // Categoria inexistente na URL: volta para o hub.
   // (Fica depois dos hooks porque o React exige que eles rodem sempre na mesma ordem.)
@@ -87,6 +90,7 @@ export default function RelatorioCategoriaPage() {
           <SeletorMes value={mes} onChange={setMes} rotulo="Mês dos relatórios" />
           <NovoRelatorioBtn
             categoriaInicial={categoria?.id}
+            onGerado={() => setVersao((v) => v + 1)}
             className="h-[4vh] min-h-8 bg-blue-600 px-3 text-[clamp(12px,0.95vw,15px)]
               text-white hover:bg-blue-700"
           />
