@@ -215,7 +215,7 @@ br.org.maistransplantes/
 ├── financeiro/
 ├── reunioes/
 ├── relatorios/
-├── dashboard/   (resumo + ocupação)
+├── resumo/   (resumo + ocupação)
 ├── auth/
 └── common/      config (CORS, Security), tratamento de erros, utilitários
 ```

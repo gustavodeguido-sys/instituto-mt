@@ -6,9 +6,7 @@ import type {
   NovoRelatorio,
 } from '@/types/categorias'
 
-// Ainda não há backend: as funções retornam listas vazias para as telas
-// renderizarem o estado vazio. Quando a API existir, basta trocar o corpo
-// por um fetch mantendo as mesmas assinaturas.
+ 
 
 // Contagem, última atualização e selo de cada categoria no mês ('AAAA-MM').
 export async function buscarResumoCategorias(mes: string): Promise<CategoriaRelatorio[]> {
