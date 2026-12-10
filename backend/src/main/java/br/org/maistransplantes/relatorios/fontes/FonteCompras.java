@@ -4,10 +4,13 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
+import org.springframework.stereotype.Component;
+
 import br.org.maistransplantes.financeiro.LancamentoRepository;
 import br.org.maistransplantes.financeiro.enums.CategoriaDespesa;
 import br.org.maistransplantes.relatorios.enums.CategoriaRelatorio;
 
+@Component
 public class FonteCompras implements FonteRelatorio {
     private final LancamentoRepository repository;
 
