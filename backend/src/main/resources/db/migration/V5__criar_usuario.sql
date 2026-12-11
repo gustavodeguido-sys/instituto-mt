@@ -1,0 +1,2 @@
+ALTER TABLE usuario RENAME COLUMN email TO login;
+ALTER TABLE usuario ADD COLUMN ativo BOOLEAN NOT NULL DEFAULT true;
