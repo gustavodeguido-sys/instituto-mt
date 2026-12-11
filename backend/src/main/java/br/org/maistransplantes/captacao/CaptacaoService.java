@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import br.org.maistransplantes.captacao.dto.ContatoEmpresaDto;
+import br.org.maistransplantes.captacao.dto.NovoContatoEmpresaDto;
 
 
 
@@ -15,16 +16,32 @@ import br.org.maistransplantes.captacao.dto.ContatoEmpresaDto;
 public class CaptacaoService {
     private final ContatoEmpresaRepository repository;
 
-    public CaptacaoService(ContatoEmpresaRepository c) {
-        this.repository = c;
+    public CaptacaoService(ContatoEmpresaRepository repository) {
+        this.repository = repository;
     }
 
-    @Transactional
-    public ContatoEmpresaDto listar(YearMonth mes) {
+    @Transactional(readOnly = true)
+    public List<ContatoEmpresaDto> listar(YearMonth mes) {
         LocalDate inicio = mes.atDay(1);
         LocalDate fim = mes.atEndOfMonth();
 
-        List<ContatoEmpresa> listarEmpresa = repository.findByDataContatoBetweenOrderByDataContatoAsc(inicio, fim)
-        
+         return repository.findByDataContatoBetweenOrderByDataContatoAsc(inicio, fim)
+                .stream().map(ContatoEmpresaDto::de).toList();    
+    }
+
+    @Transactional
+    public ContatoEmpresaDto cadastrar(NovoContatoEmpresaDto dto) {
+       ContatoEmpresa novoContato = new ContatoEmpresa();  
+       novoContato.setEmpresa(dto.empresa());
+       novoContato.setResponsavel(dto.responsavel());
+       novoContato.setEmail(dto.email());
+       novoContato.setTelefone(dto.telefone());
+       novoContato.setDataContato(dto.dataContato());
+       novoContato.setResposta(dto.resposta());
+       novoContato.setObservacoes(dto.observacoes());
+
+       ContatoEmpresa salvo = repository.save(novoContato);
+       return ContatoEmpresaDto.de(salvo);
+       
     }
 }
