@@ -1,11 +1,16 @@
-# Configurações do VS Code são da máquina de cada um (launch.json, perfil de debug)
-.vscode/*
-!.vscode/extensions.json
+# Configurações de editor são da máquina de cada um: nada de .vscode/.idea no git
+.vscode/
+.idea/
 
 # Sistema operacional
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Logs, incluindo os de crash da JVM (hs_err_pid*.log, replay_pid*.log)
+*.log
+hs_err_pid*
+replay_pid*
 
 # Variáveis de ambiente / segredos (o frontend e o backend têm .gitignore próprios também)
 .env
