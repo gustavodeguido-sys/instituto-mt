@@ -2,11 +2,13 @@ package br.org.maistransplantes.hospedes;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.stereotype.Service;
 // @Transactional do Spring (não o do jakarta): só ele tem o atributo readOnly
 import org.springframework.transaction.annotation.Transactional;
 
+import br.org.maistransplantes.common.RecursoNaoEncontradoException;
 import br.org.maistransplantes.common.RegraNegocioException;
 import br.org.maistransplantes.hospedes.dto.HospedeDto;
 import br.org.maistransplantes.hospedes.dto.NovoHospedeDto;
@@ -90,17 +92,7 @@ public class HospedeService {
     // se qualquer uma falhar, ou uma regra lançar exceção, o banco desfaz todas (rollback).
     @Transactional
     public HospedeDto cadastrar(NovoHospedeDto dados) {
-        // findByNumero devolve Optional<Quarto>: orElseThrow tira o Quarto de dentro ou
-        // lança o erro de regra (vira 422 no TratadorDeErros) quando o número não existe.
-        Quarto quartoEscolhido = quarto.findByNumero(dados.quarto())
-            .orElseThrow(() -> new RegraNegocioException("Quarto " + dados.quarto() + " não encontrado."));
-
-        // Vagas já comprometidas no quarto: toda hospedagem sem data de saída, inclusive
-        // as com entrada futura (a vaga já está reservada).
-        long vagasOcupadas = hospedagem.countByQuartoIdAndDataSaidaIsNull(quartoEscolhido.getId())
-            * PESSOAS_POR_HOSPEDAGEM;
-        if (vagasOcupadas + PESSOAS_POR_HOSPEDAGEM > quartoEscolhido.getCapacidade())
-            throw new RegraNegocioException("O quarto " + quartoEscolhido.getNumero() + " não tem vagas livres.");
+        Quarto quartoEscolhido = buscarQuartoComVaga(dados.quarto());
 
         // A ordem importa por causa das chaves estrangeiras: o acompanhante aponta para o
         // paciente, e a hospedagem aponta para os dois.
@@ -116,6 +108,68 @@ public class HospedeService {
 
         // Devolve o mesmo formato da listagem, para o front poder colocar a linha na tabela.
         return HospedeDto.de(nova, LocalDate.now());
+    }
+
+    // PUT /api/hospedes/{id} — corrige os dados de uma hospedagem em andamento
+    // (nome digitado errado, troca de quarto, mudança de situação clínica...).
+    @Transactional
+    public HospedeDto atualizar(UUID id, NovoHospedeDto dados) {
+        Hospedagem h = buscarEmAndamento(id);
+
+        // Trocar de quarto exige vaga no quarto novo. Continuando no mesmo quarto, a
+        // vaga já é desta hospedagem, então não há o que conferir.
+        if (!h.getQuarto().getNumero().equals(dados.quarto())) {
+            h.setQuarto(buscarQuartoComVaga(dados.quarto()));
+        }
+
+        h.getPaciente().setNome(dados.paciente());
+        h.getPaciente().setTipoTransplante(dados.tipoTransplante());
+        h.getAcompanhante().setNome(dados.acompanhante());
+        h.getAcompanhante().setParentesco(dados.parentesco());
+        h.setDataEntrada(dados.dataEntrada());
+        h.setSituacaoClinica(dados.situacao());
+
+        // Sem save(): a entidade veio do banco dentro desta transação, então o Hibernate
+        // percebe o que mudou (dirty checking) e faz os UPDATEs sozinho no commit.
+        return HospedeDto.de(h, LocalDate.now());
+    }
+
+    // POST /api/hospedes/{id}/saida — encerra a hospedagem (check-out).
+    // Não apaga nada: a hospedagem só ganha data de saída. Assim ela sai da lista e
+    // libera a vaga, mas continua no histórico usado pelo relatório de hospedagem.
+    @Transactional
+    public void registrarSaida(UUID id, LocalDate hoje) {
+        Hospedagem h = buscarEmAndamento(id);
+        if (h.getDataEntrada().isAfter(hoje))
+            throw new RegraNegocioException("Esta hospedagem ainda não começou: não há saída para registrar.");
+        h.setDataSaida(hoje);
+    }
+
+    // Busca a hospedagem pelo id e garante que ela ainda está aberta (sem data de saída).
+    // Não existe → 404; já encerrada → 422 (editar uma estadia antiga mudaria relatórios).
+    private Hospedagem buscarEmAndamento(UUID id) {
+        Hospedagem h = hospedagem.findById(id)
+            .orElseThrow(() -> new RecursoNaoEncontradoException("Hospedagem não encontrada."));
+        if (h.getDataSaida() != null)
+            throw new RegraNegocioException("Esta hospedagem já foi encerrada.");
+        return h;
+    }
+
+    // Usado no cadastro e na troca de quarto: o quarto precisa existir e ter vaga
+    // para mais uma hospedagem (paciente + acompanhante).
+    private Quarto buscarQuartoComVaga(String numero) {
+        // findByNumero devolve Optional<Quarto>: orElseThrow tira o Quarto de dentro ou
+        // lança o erro de regra (vira 422 no TratadorDeErros) quando o número não existe.
+        Quarto escolhido = quarto.findByNumero(numero)
+            .orElseThrow(() -> new RegraNegocioException("Quarto " + numero + " não encontrado."));
+
+        // Vagas já comprometidas no quarto: toda hospedagem sem data de saída, inclusive
+        // as com entrada futura (a vaga já está reservada).
+        long vagasOcupadas = hospedagem.countByQuartoIdAndDataSaidaIsNull(escolhido.getId())
+            * PESSOAS_POR_HOSPEDAGEM;
+        if (vagasOcupadas + PESSOAS_POR_HOSPEDAGEM > escolhido.getCapacidade())
+            throw new RegraNegocioException("O quarto " + escolhido.getNumero() + " não tem vagas livres.");
+        return escolhido;
     }
 
     // Quantas hospedagens da lista estão em uma dada situação clínica (pré, pós, internado).

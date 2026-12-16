@@ -11,3 +11,8 @@ export async function buscarReunioesPassadas(limite = 5): Promise<ReuniaoPassada
 export async function agendarReuniao(dados: NovaReuniao): Promise<void> {
     await api('/reunioes', { method: 'POST', body: JSON.stringify(dados) })
 }
+
+// PUT: manda a reunião inteira, que substitui a gravada (inclusive pauta e participantes).
+export async function atualizarReuniao(id: string, dados: NovaReuniao): Promise<Reuniao> {
+    return api<Reuniao>(`/reunioes/${id}`, { method: 'PUT', body: JSON.stringify(dados) })
+}

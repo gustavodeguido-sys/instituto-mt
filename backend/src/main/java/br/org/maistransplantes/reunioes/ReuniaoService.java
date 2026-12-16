@@ -2,12 +2,14 @@ package br.org.maistransplantes.reunioes;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 // @Transactional do Spring (não o do jakarta): só ele tem o atributo readOnly
 import org.springframework.transaction.annotation.Transactional;
 
+import br.org.maistransplantes.common.RecursoNaoEncontradoException;
 import br.org.maistransplantes.common.RegraNegocioException;
 import br.org.maistransplantes.reunioes.dto.NovaReuniaoDto;
 import br.org.maistransplantes.reunioes.dto.ParticipanteDto;
@@ -41,17 +43,48 @@ public class ReuniaoService {
             .toList();
     }
 
-    @Transactional 
+    @Transactional
     public ReuniaoDto agendar(NovaReuniaoDto dados) {
-        if (!dados.horaFim().isAfter(dados.horaInicio()))
-            throw new RegraNegocioException("O horário de término deve ser depois do início.");
-        
+        validarHorario(dados);
+
          var reuniao = new Reuniao(dados.titulo(), dados.data(), dados.horaInicio(),
                                   dados.horaFim(), dados.formato(), dados.local());
         var ids = dados.participantes().stream().map(ParticipanteDto::id).toList();
         reuniao.getParticipantes().addAll(participantes.findAllById(ids));
         reuniao.getPauta().addAll(dados.pauta());
         return paraDto(reunioes.save(reuniao));
+    }
+
+    // PUT /api/reunioes/{id} — mesmo corpo do agendamento: o front manda a reunião
+    // inteira (inclusive os participantes que já tinha) e ela é sobrescrita.
+    @Transactional
+    public ReuniaoDto atualizar(UUID id, NovaReuniaoDto dados) {
+        validarHorario(dados);
+        Reuniao r = reunioes.findById(id)
+            .orElseThrow(() -> new RecursoNaoEncontradoException("Reunião não encontrada."));
+
+        r.setTitulo(dados.titulo());
+        r.setData(dados.data());
+        r.setHoraInicio(dados.horaInicio());
+        r.setHoraFim(dados.horaFim());
+        r.setFormato(dados.formato());
+        r.setLocal(dados.local());
+
+        // clear + addAll em vez de setPauta(novaLista): o Hibernate acompanha a coleção
+        // original; trocar o objeto da coleção atrapalha esse controle.
+        var ids = dados.participantes().stream().map(ParticipanteDto::id).toList();
+        r.getParticipantes().clear();
+        r.getParticipantes().addAll(participantes.findAllById(ids));
+        r.getPauta().clear();
+        r.getPauta().addAll(dados.pauta());
+
+        // Sem save(): entidade carregada nesta transação é salva no commit (dirty checking).
+        return paraDto(r);
+    }
+
+    private void validarHorario(NovaReuniaoDto dados) {
+        if (!dados.horaFim().isAfter(dados.horaInicio()))
+            throw new RegraNegocioException("O horário de término deve ser depois do início.");
     }
 
     // Converte a entidade JPA no DTO devolvido pelo controller (nunca expor a entidade)

@@ -32,7 +32,14 @@ const classeSelect = `h-9 w-full rounded-lg border border-input bg-white px-3 te
 // O que o backend já sabe gerar: cada categoria precisa de uma FonteRelatorio e cada
 // formato de um Exportador no back. As demais opções aparecem desabilitadas como
 // "em breve". Ao criar uma fonte/exportador novo no back, basta incluí-lo aqui.
-const CATEGORIAS_DISPONIVEIS: CategoriaId[] = ["hospedagem"];
+// Hoje existem FonteHospedagem, FonteCompras, FonteLimpezaHigiene e FonteCaptacaoEmpresas;
+// estoque de alimentos e atividades ainda não têm tabela nem fonte no backend.
+const CATEGORIAS_DISPONIVEIS: CategoriaId[] = [
+  "hospedagem",
+  "compras",
+  "limpeza-higiene",
+  "captacao-empresas",
+];
 const FORMATOS_DISPONIVEIS: FormatoRelatorio[] = ["xlsx"];
 
 const formatos: { valor: FormatoRelatorio; label: string }[] = [

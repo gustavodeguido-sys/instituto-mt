@@ -1,14 +1,38 @@
 import './LoginPage.css'
-import { type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom'
 import logoStrip from '../../assets/simbolo_imt.png'
+import { entrar } from '@/services/AuthService'
 
-export default function App() {
+export default function LoginPage() {
   const navigate = useNavigate()
+  const [carregando, setCarregando] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    navigate('/resumo')
+    // FormData lê os campos pelo atributo name: não precisa de um useState por input.
+    const dados = new FormData(event.currentTarget)
+
+    setErro(null)
+    setCarregando(true)
+    try {
+      await entrar({
+        login: String(dados.get('userId') ?? ''),
+        senha: String(dados.get('password') ?? ''),
+      })
+      // replace: o "voltar" do navegador não retorna para a tela de login.
+      navigate('/resumo', { replace: true })
+    } catch (e) {
+      // TypeError = o fetch nem chegou ao servidor (rede caída / backend desligado).
+      // Os outros erros já trazem o "detail" do backend (ex.: "Credenciais inválidas").
+      setErro(
+        e instanceof TypeError || !(e instanceof Error)
+          ? 'Não foi possível conectar ao servidor. Tente novamente.'
+          : e.message,
+      )
+      setCarregando(false)
+    }
   }
 
 
@@ -70,6 +94,15 @@ export default function App() {
             autoComplete="current-password"
             required
           />
+          {/* role="alert": o leitor de tela anuncia o erro assim que ele aparece. */}
+          {erro && (
+            <p
+              className="mt-2 rounded-md bg-white/90 px-3 py-2 text-sm font-medium text-red-700"
+              role="alert"
+            >
+              {erro}
+            </p>
+          )}
         </div>
 
         <button
@@ -80,8 +113,10 @@ export default function App() {
           focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-white/65 active:not-disabled:translate-y-px disabled:cursor-wait disabled:opacity-78 motion-reduce:transition-none
           [@media(max-height:760px)]:mt-[38px] [@media(max-height:760px)]:py-[18px]"
           type="submit"
+          disabled={carregando}
+          aria-busy={carregando}
         >
-          Entrar
+          {carregando ? 'Entrando…' : 'Entrar'}
         </button>
       </form>
     </main>

@@ -1,3 +1,31 @@
+import type { FormatoReuniao, NovaReuniao, Participante } from '@/types/reunioes'
+
+export const ROTULOS_FORMATO: Record<FormatoReuniao, string> = {
+  online: 'Online',
+  presencial: 'Presencial',
+}
+
+// Lê os campos do formulário (CamposReuniao) e monta o corpo que a API espera.
+// O formulário ainda não tem escolha de participantes, então quem chama decide:
+// [] ao agendar, e a lista atual ao editar (senão o PUT apagaria os participantes).
+export function lerFormReuniao(form: HTMLFormElement, participantes: Participante[]): NovaReuniao {
+  const dados = new FormData(form)
+  return {
+    titulo: String(dados.get('titulo') ?? '').trim(),
+    data: String(dados.get('data')),
+    horaInicio: String(dados.get('horaInicio')),
+    horaFim: String(dados.get('horaFim')),
+    formato: dados.get('formato') as FormatoReuniao,
+    local: String(dados.get('local') ?? '').trim(),
+    participantes,
+    // Pauta: um item por linha; linhas em branco são descartadas.
+    pauta: String(dados.get('pauta') ?? '')
+      .split('\n')
+      .map((item) => item.trim())
+      .filter(Boolean),
+  }
+}
+
 function paraData(iso: string) {
   const [ano, mes, dia] = iso.split('-').map(Number)
   return new Date(ano, mes - 1, dia)

@@ -1,5 +1,6 @@
-import { Outlet } from 'react-router-dom'
+import { Navigate, Outlet } from 'react-router-dom'
 import { Sidebar } from '@/components/Sidebar'
+import { estaAutenticado } from '@/services/AuthService'
 import './AppLayout.css'
 
 /**
@@ -12,6 +13,12 @@ import './AppLayout.css'
  * cantos arredondados da sidebar.
  */
 export default function AppLayout() {
+  // Proteção das rotas internas: todas ficam dentro deste layout no App.tsx, então
+  // barrar aqui cobre /resumo, /hospedes etc. de uma vez. Sem token válido, volta
+  // ao login; replace evita que o "voltar" traga de novo a tela protegida.
+  // A checagem roda a cada navegação, porque o layout re-renderiza quando a rota muda.
+  if (!estaAutenticado()) return <Navigate to="/" replace />
+
   return (
     <div className="app-page flex h-screen overflow-hidden bg-[#D8DEE7]">
       <Sidebar />

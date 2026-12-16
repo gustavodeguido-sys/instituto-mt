@@ -1,4 +1,4 @@
-import { api } from '@/lib/api'
+import { api, baixarArquivo } from '@/lib/api'
 import type {
   ArquivoRelatorio,
   CategoriaId,
@@ -33,4 +33,10 @@ export async function buscarRelatorios(
 // Pede ao backend para gerar um novo arquivo de relatório.
 export async function gerarRelatorio(dados: NovoRelatorio): Promise<void> {
   await api<void>('/relatorios', { method: 'POST', body: JSON.stringify(dados)}) // ex.: fetch('/api/relatorios', { method: 'POST', body: JSON.stringify(dados) })
+}
+
+// Baixa o arquivo de um relatório (GET /api/relatorios/{id}/download) com o token.
+// O nome final vem do backend (Content-Disposition); o nomePadrao só é usado se faltar.
+export async function baixarRelatorio(arquivo: ArquivoRelatorio): Promise<void> {
+  await baixarArquivo(`/relatorios/${arquivo.id}/download`, `${arquivo.nome}.${arquivo.formato}`)
 }

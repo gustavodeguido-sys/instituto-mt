@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
 import {
   BedDouble,
+  DoorOpen,
   Heart,
   Pencil,
   Search,
-  Trash2,
   UserPlus,
   Users,
   UsersRound,
@@ -29,6 +29,8 @@ import type {
   ResumoHospedes,
   SituacaoHospede,
 } from '@/types/hospedes'
+import { EditarHospedeDialog } from './components/EditarHospedeDialog'
+import { RegistrarSaidaDialog } from './components/RegistrarSaidaDialog'
 import './HospedesPage.css'
 
 const ITENS_POR_PAGINA = 8
@@ -73,6 +75,14 @@ export default function HospedesPage() {
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState<FiltroHospedes>('todos')
   const [pagina, setPagina] = useState(1)
+
+  // useState: hóspede escolhido nos botões da linha (null = modal fechado).
+  const [editado, setEditado] = useState<Hospede | null>(null)
+  const [saindo, setSaindo] = useState<Hospede | null>(null)
+
+  // Depois de editar ou registrar saída, muda a "versão" para o useEffect buscar a
+  // lista e os cards de novo (a vaga liberada aparece em "Vagas livres").
+  const recarregar = () => setVersao((v) => v + 1)
 
   // useEffect com [] roda uma única vez, quando a página aparece:
   // busca a lista e o resumo em paralelo e guarda o resultado no estado.
@@ -205,7 +215,7 @@ export default function HospedesPage() {
             />
           </div>
           <NovoHospedeBtn
-            onCadastrado={() => setVersao((v) => v + 1)}
+            onCadastrado={recarregar}
             className="h-[4vh] min-h-8 bg-blue-600 px-3 text-[clamp(12px,0.95vw,15px)]
               text-white hover:bg-blue-700"
           />
@@ -338,23 +348,28 @@ export default function HospedesPage() {
                       </span>
                     </TableCell>
                     <TableCell className="pr-[1.4vw]">
-                      {/* TODO: ligar editar/excluir quando houver backend */}
                       <div className="flex justify-end gap-1.5">
                         <Button
                           type="button"
                           variant="outline"
                           size="icon-xs"
+                          onClick={() => setEditado(hospede)}
                           aria-label={`Editar ${hospede.paciente}`}
+                          title="Editar"
                         >
                           <Pencil />
                         </Button>
+                        {/* Registra a saída (check-out) em vez de apagar: a estadia
+                            continua no relatório de hospedagem. */}
                         <Button
                           type="button"
                           variant="destructive"
                           size="icon-xs"
-                          aria-label={`Excluir ${hospede.paciente}`}
+                          onClick={() => setSaindo(hospede)}
+                          aria-label={`Registrar saída de ${hospede.paciente}`}
+                          title="Registrar saída"
                         >
-                          <Trash2 />
+                          <DoorOpen />
                         </Button>
                       </div>
                     </TableCell>
@@ -415,6 +430,17 @@ export default function HospedesPage() {
           </nav>
         </footer>
       </section>
+
+      <EditarHospedeDialog
+        hospede={editado}
+        onFechar={() => setEditado(null)}
+        onSalvo={recarregar}
+      />
+      <RegistrarSaidaDialog
+        hospede={saindo}
+        onFechar={() => setSaindo(null)}
+        onConcluida={recarregar}
+      />
     </div>
   )
 }

@@ -3,12 +3,14 @@ import {
   CalendarDays,
   FileChartColumn,
   LayoutGrid,
+  LogOut,
   Users,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { sair } from "@/services/AuthService";
 
 // Itens do menu lateral: cada botão leva à rota indicada em `path`.
 // Ícones do lucide (mesma família usada no Figma): escalam com o texto e herdam a
@@ -53,6 +55,13 @@ export function Sidebar({
   function handleSelect(item: (typeof menuItems)[number]) {
     onSelect?.(item.label)
     if (pathname !== item.path) navigate(item.path)
+  }
+
+  // Sair: apaga o token e volta ao login. replace tira a tela interna do
+  // histórico; mesmo que o usuário use "voltar", o AppLayout o barraria sem token.
+  function handleSair() {
+    sair()
+    navigate('/', { replace: true })
   }
 
   return (
@@ -101,6 +110,27 @@ export function Sidebar({
           )
         })}
       </nav>
+
+      {/* mt-auto: empurra o "Sair" para o rodapé da sidebar, longe dos itens de navegação. */}
+      <div className="mt-auto pt-[1.2vh]">
+        <Separator className="mb-[1.2vh] bg-[#17c4eb]/40" />
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={handleSair}
+          className="flex h-[4.7vh] min-h-10 w-full min-w-0 justify-start gap-[1vw] rounded-[1.1vw] px-[1.1vw]
+            text-left text-[clamp(12px,1.05vw,16px)] font-medium text-[#596575] transition duration-200
+            hover:bg-red-50 hover:text-red-700
+            focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3569d4]"
+        >
+          <LogOut
+            className="size-[clamp(16px,1.53vw,24px)] shrink-0"
+            strokeWidth={1.8}
+            aria-hidden="true"
+          />
+          Sair
+        </Button>
+      </div>
     </aside>
   )
 }

@@ -6,3 +6,5 @@
 spring.datasource.url=jdbc:postgresql://localhost:5433/sistema_imt
 spring.datasource.username=mais_transplantes
 spring.datasource.password=TROCAR_PELA_SENHA
+# chave do JWT (HS256): pelo menos 32 caracteres; gere uma própria, não use esta
+jwt.segredo=troque-por-uma-frase-longa-e-aleatoria-com-32-ou-mais-caracteres

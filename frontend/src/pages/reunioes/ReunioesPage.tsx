@@ -5,25 +5,33 @@ import { buscarReunioes, buscarReunioesPassadas } from "@/services/ReuniaoServic
 import './ReunioesPage.css'
 import { ProximaReuniaoCard } from "./components/ProximaReuniaoCard";
 import { ReuniaoPassadaItem } from "./components/ReuniaoPassadaItem";
+import { ReuniaoAgendadaItem } from "./components/ReuniaoAgendadaItem";
+import { DetalhesReuniaoDialog } from "./components/DetalhesReuniaoDialog";
+import { EditarReuniaoDialog } from "./components/EditarReuniaoDialog";
 
 export default function ReunioesPage() {
-  
+
     const [recentes, setRecentes] = useState<ReuniaoPassada[]>([])
     const [carregandoRecentes, setCarregandoRecentes] = useState(true)
     const [erroRecentes, setErroRecentes] = useState<string | null>(null)
     const [proximas, setProximas] = useState<Reuniao[]>([])
     const [carregandoProximas, setCarregandoProximas] = useState(true)
     const [erroProximas, setErroProximas] = useState<string | null>(null)
-    // o mesmo para passadas (que você já tem como "recentes")
 
+    // Reunião aberta em cada modal (null = modal fechado). Ficam na página, e não nos
+    // cards, porque tanto o card grande quanto as linhas da lista abrem os mesmos modais.
+    const [detalhada, setDetalhada] = useState<Reuniao | null>(null)
+    const [editada, setEditada] = useState<Reuniao | null>(null)
 
     const carregarRecentes = useCallback(async () => {
+        setErroRecentes(null)
         try { setRecentes(await buscarReunioesPassadas()) }
         catch { setErroRecentes('Não foi possível carregar as reuniões recentes') }
         finally { setCarregandoRecentes(false) }
     }, [])
 
     const carregarProximas = useCallback(async () => {
+        setErroProximas(null)
         try { setProximas(await buscarReunioes()) }
         catch { setErroProximas('Não foi possível carregar as próximas reuniões') }
         finally { setCarregandoProximas(false) }
@@ -34,8 +42,23 @@ export default function ReunioesPage() {
         carregarRecentes()
     }, [carregarProximas, carregarRecentes])
 
-    // O card mostra UMA reunião: a primeira da lista (o serviço deve devolvê-las ordenadas por data)
+    // Depois de editar, a reunião pode ter mudado de data (inclusive para o passado),
+    // então recarrega as duas listas.
+    const recarregarTudo = useCallback(() => {
+        carregarProximas()
+        carregarRecentes()
+    }, [carregarProximas, carregarRecentes])
+
+    // Do modal de detalhes direto para o de edição.
+    function abrirEdicao(reuniao: Reuniao) {
+        setDetalhada(null)
+        setEditada(reuniao)
+    }
+
+    // O backend devolve as reuniões ordenadas por data e hora: a primeira ganha o card
+    // grande e as demais aparecem na lista "Outras reuniões agendadas".
     const proximaReuniao: Reuniao | undefined = proximas[0]
+    const demaisAgendadas = proximas.slice(1)
 
     return (
       <div className="resumo-page flex min-h-0 flex-1 flex-col gap-[1.6vh]">
@@ -53,25 +76,50 @@ export default function ReunioesPage() {
         className="h-[4vh] min-h-8 bg-blue-600 px-3 text-[clamp(12px,0.95vw,15px)]
           text-white hover:bg-blue-700"
       />
-    </div> 
+    </div>
        <div className="flex min-h-0 flex-1 flex-col gap-[2vh] overflow-y-auto pr-1">
         <section aria-label="Próxima reunião">
   {carregandoProximas ? (
     <p className="text-sm text-slate-500">Carregando…</p>
   ) : erroProximas ? (
-    <p className="text-sm text-red-600">{erroProximas}</p>
+    <p role="alert" className="text-sm text-red-600">{erroProximas}</p>
   ) : proximaReuniao ? (
     <ProximaReuniaoCard
       reuniao={proximaReuniao}
-      onVerDetalhes={(id) => console.log('detalhes', id)} // depois: navigate(`/reunioes/${id}`)
-      onEditar={(id) => console.log('editar', id)}
+      onVerDetalhes={() => setDetalhada(proximaReuniao)}
+      onEditar={() => setEditada(proximaReuniao)}
     />
   ) : (
     <p className="rounded-[1.2vw] bg-white p-[1.2vw] text-sm text-slate-500">
-      Nenhuma reunião agendada. Use "Agendar reunião" para marcar a próxima.
+      Nenhuma reunião agendada. Use "Nova reunião" para marcar a próxima.
     </p>
   )}
 </section>
+
+{/* Só aparece quando há mais de uma reunião futura: antes, as seguintes ficavam
+    escondidas, porque a página mostrava apenas a primeira da lista. */}
+{demaisAgendadas.length > 0 && (
+  <section aria-labelledby="titulo-agendadas">
+    <div className="mb-[1vh] flex items-center justify-between">
+      <h2 id="titulo-agendadas" className="text-[clamp(14px,1.15vw,20px)] font-bold text-slate-800">
+        Outras reuniões agendadas
+      </h2>
+      <span className="text-[clamp(10px,0.82vw,13px)] text-slate-600">
+        {demaisAgendadas.length} {demaisAgendadas.length === 1 ? 'reunião' : 'reuniões'}
+      </span>
+    </div>
+    <ul className="flex flex-col gap-[1vh]">
+      {demaisAgendadas.map((r) => (
+        <ReuniaoAgendadaItem
+          key={r.id}
+          reuniao={r}
+          onVerDetalhes={setDetalhada}
+          onEditar={setEditada}
+        />
+      ))}
+    </ul>
+  </section>
+)}
 
 <section aria-labelledby="titulo-passadas">
   <div className="mb-[1vh] flex items-center justify-between">
@@ -84,7 +132,7 @@ export default function ReunioesPage() {
   {carregandoRecentes ? (
     <p className="text-sm text-slate-500">Carregando…</p>
   ) : erroRecentes ? (
-    <p className="text-sm text-red-600">{erroRecentes}</p>
+    <p role="alert" className="text-sm text-red-600">{erroRecentes}</p>
   ) : recentes.length === 0 ? (
     <p className="text-sm text-slate-500">Nenhuma reunião nos últimos 3 meses.</p>
   ) : (
@@ -98,8 +146,16 @@ export default function ReunioesPage() {
 
       </div>
 
+      <DetalhesReuniaoDialog
+        reuniao={detalhada}
+        onFechar={() => setDetalhada(null)}
+        onEditar={abrirEdicao}
+      />
+      <EditarReuniaoDialog
+        reuniao={editada}
+        onFechar={() => setEditada(null)}
+        onSalva={recarregarTudo}
+      />
     </div>
-     
-       
     )
 }

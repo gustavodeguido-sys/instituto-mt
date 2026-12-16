@@ -22,7 +22,11 @@ export interface Hospede {
   parentesco: string | null
   quarto: string
   dataEntrada: string
+  // Selo calculado pelo backend para a tabela (pode ser 'chegou-hoje' ou 'saida-prevista').
   situacao: SituacaoHospede
+  // Situação clínica gravada no banco: é ela que o formulário de edição mostra,
+  // já que o selo acima às vezes esconde a situação real ("chegou hoje").
+  situacaoClinica: SituacaoClinica
 }
 
 export interface ResumoHospedes {
@@ -48,7 +52,8 @@ export type NumeroQuarto = (typeof NUMEROS_QUARTO)[number]
 // Dados do formulário de cadastro: sem id (gerado pelo banco), com a situação restrita
 // aos 3 valores clínicos e o quarto restrito à lista acima. Espelha o NovoHospedeDto.
 // Hospede.quarto continua string: é o que a API devolve, sem depender desta lista.
-export type NovoHospede = Omit<Hospede, 'id' | 'situacao' | 'quarto'> & {
+// O mesmo formato serve para editar (PUT /api/hospedes/{id}).
+export type NovoHospede = Omit<Hospede, 'id' | 'situacao' | 'situacaoClinica' | 'quarto'> & {
   situacao: SituacaoClinica
   quarto: NumeroQuarto
 }

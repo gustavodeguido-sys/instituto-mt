@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { Download, FileText, FolderOpen } from 'lucide-react'
-import { buttonVariants } from '@/components/ui/button'
+import { Button } from '@/components/ui/button'
 import {
   Table,
   TableBody,
@@ -8,6 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { baixarRelatorio } from '@/services/RelatoriosService'
 import type { ArquivoRelatorio } from '@/types/categorias'
 import { encontrarCategoria } from '../categorias'
 import { formatarPeriodo } from '../utils'
@@ -88,25 +90,54 @@ export function TabelaArquivos({
               </TableCell>
               <TableCell className="text-slate-700">{arquivo.geradoPor}</TableCell>
               <TableCell className="pr-[1.4vw] text-right">
-                {/* Link com visual de botão: o atributo download baixa o arquivo */}
-                <a
-                  href={arquivo.url}
-                  download
-                  className={buttonVariants({
-                    variant: 'link',
-                    size: 'xs',
-                    className: 'text-[1em] text-blue-600',
-                  })}
-                >
-                  <Download />
-                  Baixar
-                </a>
+                <BotaoBaixar arquivo={arquivo} />
               </TableCell>
             </TableRow>
           ))
         )}
       </TableBody>
     </Table>
+  )
+}
+
+// Botão "Baixar" de uma linha. Antes era um <a href download>, mas link comum não
+// envia o token (Authorization) e o backend respondia 401; baixarRelatorio usa fetch
+// com o token. Cada linha tem seu próprio estado, então baixar uma não trava as outras.
+function BotaoBaixar({ arquivo }: { arquivo: ArquivoRelatorio }) {
+  const [baixando, setBaixando] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+
+  async function handleBaixar() {
+    setBaixando(true)
+    setErro(null)
+    try {
+      await baixarRelatorio(arquivo)
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : 'Não foi possível baixar o arquivo.')
+    } finally {
+      setBaixando(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col items-end">
+      <Button
+        type="button"
+        variant="link"
+        size="xs"
+        onClick={handleBaixar}
+        disabled={baixando}
+        className="text-[1em] text-blue-600"
+      >
+        <Download />
+        {baixando ? 'Baixando…' : 'Baixar'}
+      </Button>
+      {erro && (
+        <p role="alert" className="max-w-48 text-right text-[0.9em] whitespace-normal text-red-600">
+          {erro}
+        </p>
+      )}
+    </div>
   )
 }
 
