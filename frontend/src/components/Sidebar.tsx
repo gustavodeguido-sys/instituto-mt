@@ -2,25 +2,30 @@ import { useLocation, useNavigate } from "react-router-dom";
 import {
   CalendarDays,
   FileChartColumn,
+  KeyRound,
   LayoutGrid,
   LogOut,
+  UserCog,
   Users,
   Wallet,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { sair } from "@/services/AuthService";
+import { lerSessao, sair } from "@/services/AuthService";
 
 // Itens do menu lateral: cada botão leva à rota indicada em `path`.
 // Ícones do lucide (mesma família usada no Figma): escalam com o texto e herdam a
 // cor via `currentColor`, sem depender de arquivos .svg em /public.
-const menuItems: { label: string; path: string; icon: LucideIcon }[] = [
+// somenteAdmin: o item só aparece para administradores (a rota também é protegida
+// pelo RotaAdmin, e a API pelo backend).
+const menuItems: { label: string; path: string; icon: LucideIcon; somenteAdmin?: boolean }[] = [
   { label: 'Resumo', path: '/resumo', icon: LayoutGrid },
   { label: 'Hóspedes', path: '/hospedes', icon: Users },
   { label: 'Financeiro', path: '/financeiro', icon: Wallet },
   { label: 'Reuniões', path: '/reunioes', icon: CalendarDays },
   { label: 'Relatórios', path: '/relatorios', icon: FileChartColumn },
+  { label: 'Usuários', path: '/usuarios', icon: UserCog, somenteAdmin: true },
 ]
 
 // Descobre qual item do menu corresponde à URL atual
@@ -49,6 +54,9 @@ export function Sidebar({
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const activeLabel = active ?? itemFromPath(pathname)?.label
+  // O AppLayout só renderiza a sidebar com sessão válida, então aqui ela existe.
+  const sessao = lerSessao()
+  const itensVisiveis = menuItems.filter((item) => !item.somenteAdmin || sessao?.perfil === 'admin')
 
   // Ao clicar: notifica a página pai (se houver) e troca de rota.
   // Clicar no item já ativo não empilha a mesma rota no histórico.
@@ -80,7 +88,7 @@ export function Sidebar({
         className="flex flex-col gap-[1vh] overflow-y-auto pb-1"
         aria-label="Menu principal"
       >
-        {menuItems.map((item) => {
+        {itensVisiveis.map((item) => {
           const selected = activeLabel === item.label
           const Icone = item.icon
           return (
@@ -114,6 +122,30 @@ export function Sidebar({
       {/* mt-auto: empurra o "Sair" para o rodapé da sidebar, longe dos itens de navegação. */}
       <div className="mt-auto pt-[1.2vh]">
         <Separator className="mb-[1.2vh] bg-[#17c4eb]/40" />
+        {sessao?.nome && (
+          <p
+            className="mb-[0.6vh] truncate px-[1.1vw] text-[clamp(10px,0.76vw,12px)] text-[#596575]"
+            title={sessao.nome}
+          >
+            Conectado como <strong className="font-bold text-[#202631]">{sessao.nome}</strong>
+          </p>
+        )}
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => navigate('/trocar-senha')}
+          className="flex h-[4.7vh] min-h-10 w-full min-w-0 justify-start gap-[1vw] rounded-[1.1vw] px-[1.1vw]
+            text-left text-[clamp(12px,1.05vw,16px)] font-medium text-[#596575] transition duration-200
+            hover:bg-emerald-50/60 hover:text-[#202631]
+            focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3569d4]"
+        >
+          <KeyRound
+            className="size-[clamp(16px,1.53vw,24px)] shrink-0"
+            strokeWidth={1.8}
+            aria-hidden="true"
+          />
+          Alterar senha
+        </Button>
         <Button
           type="button"
           variant="ghost"

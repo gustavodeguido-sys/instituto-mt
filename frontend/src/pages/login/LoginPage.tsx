@@ -2,7 +2,7 @@ import './LoginPage.css'
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom'
 import logoStrip from '../../assets/simbolo_imt.png'
-import { entrar } from '@/services/AuthService'
+import { entrar, lerSessao } from '@/services/AuthService'
 
 export default function LoginPage() {
   const navigate = useNavigate()
@@ -22,7 +22,8 @@ export default function LoginPage() {
         senha: String(dados.get('password') ?? ''),
       })
       // replace: o "voltar" do navegador não retorna para a tela de login.
-      navigate('/resumo', { replace: true })
+      // Com senha provisória (1º acesso ou senha redefinida), vai direto trocá-la.
+      navigate(lerSessao()?.trocarSenha ? '/trocar-senha' : '/resumo', { replace: true })
     } catch (e) {
       // TypeError = o fetch nem chegou ao servidor (rede caída / backend desligado).
       // Os outros erros já trazem o "detail" do backend (ex.: "Credenciais inválidas").

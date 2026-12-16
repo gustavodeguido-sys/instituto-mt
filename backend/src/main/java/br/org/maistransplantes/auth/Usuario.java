@@ -4,6 +4,8 @@ import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -31,5 +33,12 @@ public class Usuario {
     @Column(nullable = false)
     private boolean ativo = true;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Perfil perfil = Perfil.USUARIO;
 
+    // true = senha provisória, definida por um administrador; a pessoa precisa
+    // trocá-la antes de usar o sistema (ver SecurityConfig e AuthService).
+    @Column(name = "trocar_senha", nullable = false)
+    private boolean trocarSenha;
 }

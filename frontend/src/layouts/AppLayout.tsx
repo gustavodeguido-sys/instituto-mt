@@ -1,6 +1,6 @@
 import { Navigate, Outlet } from 'react-router-dom'
 import { Sidebar } from '@/components/Sidebar'
-import { estaAutenticado } from '@/services/AuthService'
+import { lerSessao } from '@/services/AuthService'
 import './AppLayout.css'
 
 /**
@@ -17,7 +17,11 @@ export default function AppLayout() {
   // barrar aqui cobre /resumo, /hospedes etc. de uma vez. Sem token válido, volta
   // ao login; replace evita que o "voltar" traga de novo a tela protegida.
   // A checagem roda a cada navegação, porque o layout re-renderiza quando a rota muda.
-  if (!estaAutenticado()) return <Navigate to="/" replace />
+  const sessao = lerSessao()
+  if (!sessao) return <Navigate to="/" replace />
+  // Senha provisória: antes de qualquer tela, a pessoa escolhe a própria senha.
+  // (O backend também recusa as outras rotas com 403 enquanto isso.)
+  if (sessao.trocarSenha) return <Navigate to="/trocar-senha" replace />
 
   return (
     <div className="app-page flex h-screen overflow-hidden bg-[#D8DEE7]">
