@@ -1,0 +1,48 @@
+# Configuração do Caddy (serviço "web" do docker-compose.yml).
+#
+# {$DOMINIO} vem do .env. Com um domínio de verdade (ex.: sistema.maistransplantes.org.br)
+# apontando para o servidor e as portas 80/443 liberadas, o Caddy pede e renova o
+# certificado HTTPS sozinho (Let's Encrypt). Para testar no seu computador, use
+# DOMINIO=http://localhost (sem HTTPS).
+
+{$DOMINIO} {
+	# Compacta as respostas (JS, CSS, JSON da API): carrega mais rápido.
+	encode zstd gzip
+
+	# API: tudo que começa com /api vai para o backend, dentro da rede do Docker.
+	# O banco e o backend NÃO ficam expostos para a internet; só o Caddy.
+	handle /api/* {
+		reverse_proxy backend:8080
+	}
+
+	# Front: arquivos do build. Qualquer outra rota (/hospedes, /usuarios...) recebe o
+	# index.html, e o React Router decide a tela.
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+
+	# Arquivos com hash no nome (assets/index-AbC123.js) nunca mudam: cache de 1 ano.
+	@assets path /assets/*
+	header @assets Cache-Control "public, max-age=31536000, immutable"
+
+	# O resto do front (index.html, sw.js, manifest, ícones) sempre confere com o
+	# servidor. Sem isto, o navegador poderia guardar um sw.js velho e o aviso de
+	# "nova versão" demoraria a aparecer depois de um deploy.
+	# (A API fica de fora: o Spring Security já manda "no-store" nas respostas dela.)
+	@front not path /assets/* /api/*
+	header @front Cache-Control "no-cache"
+
+	# Cabeçalhos de segurança.
+	header {
+		# Força HTTPS nas próximas visitas.
+		Strict-Transport-Security "max-age=31536000"
+		# Impede que o sistema seja aberto dentro de um iframe de outro site.
+		X-Frame-Options "DENY"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		# Não anuncia qual servidor está rodando.
+		-Server
+	}
+}

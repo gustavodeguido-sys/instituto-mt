@@ -1,0 +1,11 @@
+# O que NÃO entra no contexto de build da imagem do backend.
+target/
+relatorios-gerados/
+.idea/
+.vscode/
+*.iml
+*.log
+
+# Segredos da sua máquina: nunca dentro de uma imagem.
+src/main/resources/application-local.properties
+src/main/resources/application-local.yml

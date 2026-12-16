@@ -13,3 +13,6 @@ desktop.ini
 !.env.example
 
 relatorios-gerados/
+
+# Backups do banco gerados por deploy/backup.sh (dados de pacientes: nunca no git)
+backups/

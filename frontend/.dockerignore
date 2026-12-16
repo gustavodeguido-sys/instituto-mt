@@ -1,0 +1,7 @@
+# O que NÃO entra no contexto de build da imagem do front.
+node_modules/
+dist/
+*.log
+*.local
+.vscode/
+.idea/

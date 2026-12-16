@@ -1,0 +1,78 @@
+# Sistema completo em produção: banco + backend + Caddy (front e HTTPS).
+#
+# No servidor, na pasta do repositório:
+#   1. cp .env.example .env   e preencha os valores
+#   2. docker compose up -d --build
+# Guia completo em deploy/README.md.
+
+services:
+  # PostgreSQL. Sem "ports": o banco só é acessível pelo backend, dentro da rede
+  # interna do Docker, nunca pela internet.
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sistema_imt
+      POSTGRES_USER: mais_transplantes
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      # Fuso do banco: o "now()" das colunas criado_em fica no horário de Brasília.
+      TZ: America/Sao_Paulo
+      PGTZ: America/Sao_Paulo
+    volumes:
+      # A partir do PostgreSQL 18, a imagem oficial guarda os dados em
+      # /var/lib/postgresql (e não mais em /var/lib/postgresql/data).
+      - pgdata:/var/lib/postgresql
+    # O backend só sobe quando o banco já aceita conexões.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mais_transplantes -d sistema_imt"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # API Spring Boot (backend/Dockerfile). Também sem "ports": só o Caddy fala com ela.
+  # O Flyway aplica as migrations novas sozinho a cada início.
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      DB_URL: jdbc:postgresql://db:5432/sistema_imt
+      DB_USUARIO: mais_transplantes
+      DB_SENHA: ${POSTGRES_PASSWORD}
+      JWT_SEGREDO: ${JWT_SEGREDO:?defina JWT_SEGREDO no .env}
+      # Só usados se o banco não tiver nenhum usuário (primeira subida).
+      ADMIN_INICIAL_LOGIN: ${ADMIN_INICIAL_LOGIN:-}
+      ADMIN_INICIAL_SENHA: ${ADMIN_INICIAL_SENHA:-}
+      ADMIN_INICIAL_NOME: ${ADMIN_INICIAL_NOME:-Administrador}
+    volumes:
+      - relatorios:/dados/relatorios
+
+  # Caddy: entrega o front (frontend/Dockerfile), repassa /api ao backend e cuida
+  # do HTTPS. É o único serviço com portas abertas para fora.
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    environment:
+      DOMINIO: ${DOMINIO:?defina DOMINIO no .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificados HTTPS: num volume, para não pedir de novo a cada reinício.
+      - caddy_data:/data
+      - caddy_config:/config
+
+# Volumes: os dados que sobrevivem a "docker compose down" e a novas versões.
+# (Só "docker compose down -v" apaga; nunca rode isso em produção.)
+volumes:
+  pgdata:
+  relatorios:
+  caddy_data:
+  caddy_config:
