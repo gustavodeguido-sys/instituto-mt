@@ -158,8 +158,9 @@ estão calibrados para essa largura (ex.: `0.95vw` ≈ 14px em 1440px).
   usar `aria-label`, `aria-current`, `aria-pressed`, `aria-labelledby` como já feito.
 
 ### shadcn/ui (base-nova + Base UI)
-Instalados: `button`, `card`, `chart`, `dialog`, `field`, `input`, `label`, `progress`,
-`select`, `separator`, `table`, `textarea`.
+Instalados: `alert-dialog`, `button`, `card`, `chart`, `dialog`, `field`, `input`, `label`,
+`progress`, `select`, `separator`, `sonner`, `table`, `textarea`.
+O `<Toaster />` (sonner) já está montado no `App.tsx`; para avisos, use `toast()` de `sonner`.
 
 **Diferenças em relação ao shadcn/Radix** (cuidado ao copiar exemplos da internet):
 - Composição usa a prop **`render`**, não `asChild`:
@@ -188,6 +189,16 @@ Regras:
   | campos longos (pauta, ata) | `textarea` (já instalado) |
   | participantes | `avatar` |
   | gráficos do financeiro | `chart` (Recharts) já instalado |
+
+### PWA (uso só em computador)
+- `vite-plugin-pwa` em `vite.config.ts`: manifest + service worker gerados no build
+  (desligado no `npm run dev`; testar com `npm run build && npm run preview`).
+- O service worker guarda **só a casca do front**. **Nunca** adicionar `runtimeCaching`
+  para `/api`: são dados de saúde de pacientes (LGPD).
+- `registerType: 'prompt'`: `components/AvisoAtualizacao.tsx` mostra um toast
+  "Nova versão disponível → Atualizar" (checa a cada 1h). Como uma versão antiga pode
+  ficar aberta por um tempo, mudanças na API devem ser **aditivas**.
+- Ícones em `public/` gerados por `scripts/gerar-icones.ps1` a partir de `simbolo_imt.png`.
 
 ---
 
