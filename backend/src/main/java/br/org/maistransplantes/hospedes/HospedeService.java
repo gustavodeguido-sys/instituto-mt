@@ -1,19 +1,29 @@
 package br.org.maistransplantes.hospedes;
 
 import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 // @Transactional do Spring (não o do jakarta): só ele tem o atributo readOnly
 import org.springframework.transaction.annotation.Transactional;
 
 import br.org.maistransplantes.common.RecursoNaoEncontradoException;
 import br.org.maistransplantes.common.RegraNegocioException;
+import br.org.maistransplantes.hospedes.dto.DadosHistoricoDto;
+import br.org.maistransplantes.hospedes.dto.EstadiaHistoricoDto;
 import br.org.maistransplantes.hospedes.dto.HospedeDto;
+import br.org.maistransplantes.hospedes.dto.NovaEstadiaHistoricoDto;
 import br.org.maistransplantes.hospedes.dto.NovoHospedeDto;
+import br.org.maistransplantes.hospedes.dto.PacienteDto;
 import br.org.maistransplantes.hospedes.dto.ResumoHospedesDto;
 import br.org.maistransplantes.hospedes.enums.SituacaoClinica;
+import br.org.maistransplantes.hospedes.enums.TipoTransplante;
 
 // Regras de negócio da tela de hóspedes. O controller só recebe/devolve DTOs e chama
 // este service; quem fala com o banco são os repositories.
@@ -87,23 +97,45 @@ public class HospedeService {
             saidasPrevistasSemana);
     }
 
+    // GET /api/hospedes/pacientes — todos os pacientes já cadastrados, por nome, para os
+    // formulários sugerirem o cadastro existente quando alguém volta à casa.
+    // A casa recebe dezenas de pacientes por ano: buscar tudo e cruzar em memória é mais
+    // simples que uma consulta agregada, e continua rápido.
+    @Transactional(readOnly = true)
+    public List<PacienteDto> listarPacientes() {
+        Map<UUID, LocalDate> ultimaEntrada = new HashMap<>();
+        Set<UUID> comHospedagemEmAberto = new HashSet<>();
+        for (Hospedagem h : hospedagem.findAll()) {
+            // getPaciente().getId() não carrega o paciente: o id já está na hospedagem.
+            UUID id = h.getPaciente().getId();
+            ultimaEntrada.merge(id, h.getDataEntrada(), (a, b) -> a.isAfter(b) ? a : b);
+            if (h.getDataSaida() == null) comHospedagemEmAberto.add(id);
+        }
+        return paciente.findAll(Sort.by("nome")).stream()
+            .map(p -> PacienteDto.de(p, ultimaEntrada.get(p.getId()), comHospedagemEmAberto.contains(p.getId())))
+            .toList();
+    }
+
     // POST /api/hospedes — registra uma nova hospedagem (paciente + acompanhante + quarto).
     // @Transactional sem readOnly: são 3 gravações (paciente, acompanhante, hospedagem);
     // se qualquer uma falhar, ou uma regra lançar exceção, o banco desfaz todas (rollback).
     @Transactional
     public HospedeDto cadastrar(NovoHospedeDto dados) {
+        // Paciente que volta: não pode ter duas hospedagens abertas ao mesmo tempo.
+        if (dados.pacienteId() != null && hospedagem.existsByPacienteIdAndDataSaidaIsNull(dados.pacienteId()))
+            throw new RegraNegocioException(
+                "Este paciente já está hospedado (ou tem entrada agendada).");
+
         Quarto quartoEscolhido = buscarQuartoComVaga(dados.quarto());
 
         // A ordem importa por causa das chaves estrangeiras: o acompanhante aponta para o
         // paciente, e a hospedagem aponta para os dois.
-        // Telefone e cidade de origem ainda não são pedidos no formulário, por isso null.
-        var novoPaciente = paciente.save(
-            new Paciente(dados.paciente(), dados.tipoTransplante(), null, null));
-        var novoAcompanhante = acompanhante.save(
-            new Acompanhante(dados.acompanhante(), dados.parentesco(), novoPaciente));
+        Paciente p = resolverPaciente(dados.pacienteId(), dados.paciente(), dados.tipoTransplante(),
+            dados.cidade(), dados.uf(), dados.dataNascimento());
+        Acompanhante a = resolverAcompanhante(p, dados.acompanhante(), dados.parentesco());
 
         // Saída prevista e saída real começam nulas: a pessoa acabou de entrar.
-        var nova = hospedagem.save(new Hospedagem(novoPaciente, novoAcompanhante, quartoEscolhido,
+        var nova = hospedagem.save(new Hospedagem(p, a, quartoEscolhido,
             dados.dataEntrada(), null, null, dados.situacao()));
 
         // Devolve o mesmo formato da listagem, para o front poder colocar a linha na tabela.
@@ -122,10 +154,18 @@ public class HospedeService {
             h.setQuarto(buscarQuartoComVaga(dados.quarto()));
         }
 
-        h.getPaciente().setNome(dados.paciente());
-        h.getPaciente().setTipoTransplante(dados.tipoTransplante());
-        h.getAcompanhante().setNome(dados.acompanhante());
-        h.getAcompanhante().setParentesco(dados.parentesco());
+        // O paciente não muda na edição (dados.pacienteId() é ignorado): só os dados dele.
+        preencherPaciente(h.getPaciente(), dados.paciente(), dados.tipoTransplante(),
+            dados.cidade(), dados.uf(), dados.dataNascimento());
+
+        // Acompanhante: o registro é compartilhado entre as estadias do paciente. Renomeá-lo
+        // mudaria o histórico; por isso, outro nome = outro acompanhante (reaproveitado
+        // se já existir). Mesmo nome = só atualiza o parentesco.
+        if (chaveNome(h.getAcompanhante().getNome()).equals(chaveNome(dados.acompanhante()))) {
+            h.getAcompanhante().setParentesco(vazioParaNull(dados.parentesco()));
+        } else {
+            h.setAcompanhante(resolverAcompanhante(h.getPaciente(), dados.acompanhante(), dados.parentesco()));
+        }
         h.setDataEntrada(dados.dataEntrada());
         h.setSituacaoClinica(dados.situacao());
 
@@ -143,6 +183,113 @@ public class HospedeService {
         if (h.getDataEntrada().isAfter(hoje))
             throw new RegraNegocioException("Esta hospedagem ainda não começou: não há saída para registrar.");
         h.setDataSaida(hoje);
+    }
+
+    // GET /api/hospedes/historico — estadias encerradas (aba "Histórico").
+    @Transactional(readOnly = true)
+    public List<EstadiaHistoricoDto> listarHistorico() {
+        return hospedagem.findByDataSaidaIsNotNullOrderByDataSaidaDescDataEntradaDesc()
+            .stream().map(EstadiaHistoricoDto::de).toList();
+    }
+
+    // PUT /api/hospedes/historico/{id} — completa os dados de uma estadia encerrada:
+    // nascimento, origem e tipo de transplante (do paciente) e a situação clínica (da
+    // estadia). Datas e acompanhante não mudam aqui: são o registro do que aconteceu.
+    @Transactional
+    public EstadiaHistoricoDto atualizarHistorico(UUID id, DadosHistoricoDto dados) {
+        Hospedagem h = hospedagem.findById(id)
+            .orElseThrow(() -> new RecursoNaoEncontradoException("Hospedagem não encontrada."));
+        if (h.getDataSaida() == null)
+            throw new RegraNegocioException(
+                "Esta hospedagem está em andamento: edite pela lista de hospedados.");
+
+        Paciente p = h.getPaciente();
+        TipoTransplante tipo = dados.tipoTransplante();
+        // Quem também está hospedado agora aparece na lista de hospedados, que mostra o
+        // tipo de transplante e cujo formulário o exige: não pode ficar sem.
+        if (tipo == null && hospedagem.existsByPacienteIdAndDataSaidaIsNull(p.getId()))
+            throw new RegraNegocioException(
+                "Este paciente está hospedado agora: o tipo de transplante é obrigatório.");
+
+        // Os dados do paciente valem para todas as estadias dele.
+        preencherPaciente(p, dados.paciente(), tipo, dados.cidade(), dados.uf(), dados.dataNascimento());
+        h.setSituacaoClinica(dados.situacaoClinica());
+
+        // Sem save(): dirty checking, como no atualizar().
+        return EstadiaHistoricoDto.de(h);
+    }
+
+    // POST /api/hospedes/historico — registra uma estadia que já terminou (ex.: uma que
+    // faltou na planilha). Sem quarto: ela não ocupa vaga hoje.
+    @Transactional
+    public EstadiaHistoricoDto cadastrarHistorico(NovaEstadiaHistoricoDto dados, LocalDate hoje) {
+        if (dados.dataSaida().isBefore(dados.dataEntrada()))
+            throw new RegraNegocioException("A saída não pode ser antes da entrada.");
+        if (dados.dataSaida().isAfter(hoje))
+            throw new RegraNegocioException("A saída precisa ser até hoje. Para quem ainda está "
+                + "na casa, use \"Adicionar hóspede\".");
+
+        if (dados.pacienteId() != null) {
+            if (hospedagem.existeEstadiaNoPeriodo(dados.pacienteId(), dados.dataEntrada(), dados.dataSaida()))
+                throw new RegraNegocioException(
+                    "Este paciente já tem uma estadia registrada nesse período.");
+            // Mesma regra do atualizarHistorico: quem está hospedado agora precisa do tipo.
+            if (dados.tipoTransplante() == null
+                    && hospedagem.existsByPacienteIdAndDataSaidaIsNull(dados.pacienteId()))
+                throw new RegraNegocioException(
+                    "Este paciente está hospedado agora: o tipo de transplante é obrigatório.");
+        }
+
+        Paciente p = resolverPaciente(dados.pacienteId(), dados.paciente(), dados.tipoTransplante(),
+            dados.cidade(), dados.uf(), dados.dataNascimento());
+        Acompanhante a = resolverAcompanhante(p, dados.acompanhante(), dados.parentesco());
+        var nova = hospedagem.save(new Hospedagem(p, a, null,
+            dados.dataEntrada(), null, dados.dataSaida(), dados.situacaoClinica()));
+        return EstadiaHistoricoDto.de(nova);
+    }
+
+    // Paciente existente (pacienteId) com os dados atualizados, ou um paciente novo.
+    private Paciente resolverPaciente(UUID pacienteId, String nome, TipoTransplante tipo, String cidade,
+            String uf, LocalDate nascimento) {
+        Paciente p = pacienteId == null
+            ? new Paciente(nome, tipo, null, null)
+            : paciente.findById(pacienteId)
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Paciente não encontrado."));
+        preencherPaciente(p, nome, tipo, cidade, uf, nascimento);
+        return paciente.save(p);
+    }
+
+    private static void preencherPaciente(Paciente p, String nome, TipoTransplante tipo, String cidade,
+            String uf, LocalDate nascimento) {
+        p.setNome(nome.trim());
+        p.setTipoTransplante(tipo);
+        p.setCidadeOrigem(vazioParaNull(cidade));
+        p.setUf(vazioParaNull(uf));
+        p.setDataNascimento(nascimento);
+    }
+
+    // Quem volta à casa costuma vir com a mesma pessoa: se o paciente já tem um
+    // acompanhante com esse nome (ignorando acentos e maiúsculas), reaproveita o registro.
+    private Acompanhante resolverAcompanhante(Paciente p, String nome, String parentesco) {
+        String chave = chaveNome(nome);
+        for (Acompanhante a : acompanhante.findByPacienteId(p.getId())) {
+            if (chaveNome(a.getNome()).equals(chave)) {
+                // Só sobrescreve o parentesco se veio preenchido: não apaga o que já havia.
+                if (vazioParaNull(parentesco) != null) a.setParentesco(parentesco.trim());
+                return a;
+            }
+        }
+        return acompanhante.save(new Acompanhante(nome.trim(), vazioParaNull(parentesco), p));
+    }
+
+    private static String chaveNome(String nome) {
+        return Nomes.chave(nome);
+    }
+
+    // Campo de texto opcional: em branco é o mesmo que não informado (null no banco),
+    // senão as estatísticas contariam "" como uma cidade.
+    private static String vazioParaNull(String texto) {
+        return texto == null || texto.isBlank() ? null : texto.trim();
     }
 
     // Busca a hospedagem pelo id e garante que ela ainda está aberta (sem data de saída).

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button"
 import {
@@ -12,9 +12,9 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { CamposHospede } from "@/components/CamposHospede";
-import { lerFormHospede } from "@/lib/hospedes";
-import type { NumeroQuarto } from "@/types/hospedes";
-import { cadastrarHospede } from "@/services/HospedesService";
+import { PACIENTE_VAZIO, lerFormHospede } from "@/lib/hospedes";
+import type { DadosPaciente, NumeroQuarto, PacienteCadastrado } from "@/types/hospedes";
+import { buscarPacientes, cadastrarHospede } from "@/services/HospedesService";
 
 interface NovoHospedeBtnProps {
   className?: string;
@@ -37,22 +37,43 @@ export default function NovoHospedeBtn({
   // useState: quarto escolhido na lista. O Select é controlado (como em NovoLancamentoBtn)
   // para validarmos a escolha no submit; null = nenhum quarto escolhido ainda.
   const [quarto, setQuarto] = useState<NumeroQuarto | null>(null)
+  // Parte do paciente do formulário (controlada: o "Usar cadastro" a preenche).
+  const [paciente, setPaciente] = useState<DadosPaciente>(PACIENTE_VAZIO)
+  // Pacientes já cadastrados, para sugerir quando alguém volta à casa.
+  const [pacientes, setPacientes] = useState<PacienteCadastrado[]>([])
 
-  // Ao abrir ou fechar o modal, limpa o erro e o quarto do cadastro anterior
-  // (os inputs de texto já recomeçam vazios porque o conteúdo do Dialog é desmontado).
+  // useEffect com [open]: busca a lista sempre que o modal abre (pode ter mudado desde
+  // a última vez). Se falhar, o cadastro continua funcionando, só sem sugestões.
+  useEffect(() => {
+    if (!open) return
+    let cancelado = false
+    buscarPacientes()
+      .then((lista) => { if (!cancelado) setPacientes(lista) })
+      .catch(() => { if (!cancelado) setPacientes([]) })
+    return () => { cancelado = true }
+  }, [open])
+
+  // Ao abrir ou fechar o modal, limpa o erro, o quarto e o paciente do cadastro anterior
+  // (os outros inputs recomeçam vazios porque o conteúdo do Dialog é desmontado).
   const handleOpenChange = (aberto: boolean) => {
     setOpen(aberto)
     setErro(null)
     setQuarto(null)
+    setPaciente(PACIENTE_VAZIO)
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     // O `required` do HTML não vale para o Select do Base UI, então validamos aqui.
+    if (!paciente.tipoTransplante) return setErro('Escolha o tipo de transplante.')
     if (!quarto) return setErro('Escolha o quarto do hóspede.')
 
-    const dados = lerFormHospede(event.currentTarget, quarto)
+    // Depois do if acima, o TypeScript já sabe que o tipo não é null.
+    const dados = lerFormHospede(event.currentTarget, quarto, {
+      ...paciente,
+      tipoTransplante: paciente.tipoTransplante,
+    })
 
     setCadastrando(true)
     setErro(null)
@@ -78,19 +99,26 @@ export default function NovoHospedeBtn({
         }
       />
 
-      <DialogContent className="sm:max-w-lg">
+      {/* max-h + overflow: com os campos novos, o formulário pode passar da altura de
+          telas menores; aí ele rola por dentro. */}
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="font-bold">Adicionar hóspede</DialogTitle>
           <DialogDescription>
-            Cadastre o paciente e o acompanhante hospedados na casa.
+            Cadastre o paciente e o acompanhante hospedados na casa. Se o paciente já
+            esteve aqui, use o cadastro dele quando o nome aparecer.
           </DialogDescription>
         </DialogHeader>
 
         <form onSubmit={handleSubmit}>
           <CamposHospede
+            paciente={paciente}
+            onPacienteChange={setPaciente}
+            pacientes={pacientes}
             quarto={quarto}
             onQuartoChange={setQuarto}
             quartoInvalido={erro !== null && !quarto}
+            tipoInvalido={erro !== null && !paciente.tipoTransplante}
           />
           {erro && (
             <p role="alert" className="mt-4 text-sm text-red-600">{erro}</p>

@@ -6,10 +6,16 @@ import java.util.UUID;
 import br.org.maistransplantes.hospedes.Hospedagem;
 import br.org.maistransplantes.hospedes.enums.SituacaoClinica;
 import br.org.maistransplantes.hospedes.enums.SituacaoHospede;
+import br.org.maistransplantes.hospedes.enums.TipoTransplante;
 
 public record HospedeDto( UUID id,
+    UUID pacienteId,
     String paciente,
-    String tipoTransplante,
+    TipoTransplante tipoTransplante,
+    // Origem e nascimento do paciente: o formulário de edição mostra e permite corrigir.
+    String cidade,
+    String uf,
+    LocalDate dataNascimento,
     String acompanhante,
     String parentesco,
     String quarto,
@@ -21,9 +27,14 @@ public record HospedeDto( UUID id,
     SituacaoClinica situacaoClinica
 ) {
     public static HospedeDto de(Hospedagem h, LocalDate hoje) {
+        var p = h.getPaciente();
         return new HospedeDto(h.getId(),
-        h.getPaciente().getNome(),
-        h.getPaciente().getTipoTransplante(),
+        p.getId(),
+        p.getNome(),
+        p.getTipoTransplante(),
+        p.getCidadeOrigem(),
+        p.getUf(),
+        p.getDataNascimento(),
         h.getAcompanhante().getNome(),
         h.getAcompanhante().getParentesco(),
         h.getQuarto().getNumero(),

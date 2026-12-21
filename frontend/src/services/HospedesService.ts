@@ -1,5 +1,14 @@
 import { api } from '@/lib/api'
-import type { Hospede, NovoHospede, ResumoHospedes } from '@/types/hospedes'
+import type {
+  DadosHistorico,
+  EstadiaHistorico,
+  EstatisticasHospedes,
+  Hospede,
+  NovaEstadiaHistorico,
+  NovoHospede,
+  PacienteCadastrado,
+  ResumoHospedes,
+} from '@/types/hospedes'
 
 // Acesso à API de hóspedes (/api/hospedes). Todas passam pelo api(), que envia o token.
 
@@ -18,6 +27,40 @@ export async function cadastrarHospede(dados: NovoHospede): Promise<Hospede> {
 // Corrige os dados de uma hospedagem em andamento (mesmo corpo do cadastro).
 export async function atualizarHospede(id: string, dados: NovoHospede): Promise<Hospede> {
   return api<Hospede>(`/hospedes/${id}`, { method: 'PUT', body: JSON.stringify(dados) })
+}
+
+// Estadias encerradas, da saída mais recente para a mais antiga (aba "Histórico").
+export async function buscarHistorico(): Promise<EstadiaHistorico[]> {
+  return api<EstadiaHistorico[]>('/hospedes/historico')
+}
+
+// Estatísticas do período ('AAAA-MM'). Sem início/fim: desde a primeira estadia.
+export async function buscarEstatisticas(inicio?: string, fim?: string): Promise<EstatisticasHospedes> {
+  // URLSearchParams monta a query só com o que foi informado (?inicio=2026-01).
+  const params = new URLSearchParams()
+  if (inicio) params.set('inicio', inicio)
+  if (fim) params.set('fim', fim)
+  const query = params.toString()
+  return api<EstatisticasHospedes>(`/hospedes/estatisticas${query ? `?${query}` : ''}`)
+}
+
+// Pacientes já cadastrados, por nome: os formulários sugerem o cadastro de quem volta.
+export async function buscarPacientes(): Promise<PacienteCadastrado[]> {
+  return api<PacienteCadastrado[]>('/hospedes/pacientes')
+}
+
+// Registra uma estadia que já terminou (entrada e saída no passado).
+export async function cadastrarEstadiaHistorico(dados: NovaEstadiaHistorico): Promise<EstadiaHistorico> {
+  return api<EstadiaHistorico>('/hospedes/historico', { method: 'POST', body: JSON.stringify(dados) })
+}
+
+// Completa os dados de uma estadia encerrada. Os campos do paciente valem para todas
+// as estadias dele; a situação clínica, só para esta.
+export async function atualizarHistorico(id: string, dados: DadosHistorico): Promise<EstadiaHistorico> {
+  return api<EstadiaHistorico>(`/hospedes/historico/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(dados),
+  })
 }
 
 // Check-out: o backend grava a data de saída (hoje). Nada é apagado; a hospedagem

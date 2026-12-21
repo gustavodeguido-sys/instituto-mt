@@ -29,7 +29,8 @@ public class FonteHospedagem implements FonteRelatorio {
                 .map(h -> List.<Object>of(
                         h.getPaciente().getNome(),
                         h.getAcompanhante().getNome(),
-                        h.getQuarto().getNumero(),
+                        // Estadias antigas (importadas da planilha) não têm quarto.
+                        h.getQuarto() != null ? h.getQuarto().getNumero() : "não informado",
                         // Datas vão como LocalDate (não String): cada exportador decide como
                         // formatar — no XLSX viram datas de verdade, ordenáveis no Excel.
                         h.getDataEntrada(),

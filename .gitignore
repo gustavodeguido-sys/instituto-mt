@@ -21,3 +21,10 @@ relatorios-gerados/
 
 # Backups do banco gerados por deploy/backup.sh (dados de pacientes: nunca no git)
 backups/
+
+# Importação de hóspedes: planilhas, CSVs e SQL gerados têm dados de pacientes.
+# A pasta de trabalho deve ficar fora do repositório; isto é só uma rede de segurança.
+deploy/importacao-hospedes/**/*.csv
+deploy/importacao-hospedes/**/*.sql
+deploy/importacao-hospedes/**/*.xlsx
+__pycache__/
