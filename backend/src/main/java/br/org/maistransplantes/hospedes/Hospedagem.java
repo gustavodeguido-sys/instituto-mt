@@ -34,8 +34,13 @@ public class Hospedagem {
     @JoinColumn(name = "acompanhante_id", nullable = false)
     private Acompanhante acompanhante;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "quarto_id", nullable = false)
+    // Opcional desde a V7: estadias antigas (importadas da planilha) não têm quarto.
+    // Hospedagem EM ANDAMENTO sempre tem (CHECK no banco), por isso as telas de hóspedes
+    // e do resumo, que só listam as em andamento, podem chamar getQuarto() sem medo.
+    // optional = true também importa na leitura: com false, o Hibernate usaria INNER JOIN
+    // e as estadias sem quarto sumiriam das consultas do histórico.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "quarto_id")
     private Quarto quarto;
 
     // LocalDate (e não String): as colunas são DATE no banco, e o "validate" do
@@ -46,8 +51,8 @@ public class Hospedagem {
     private LocalDate dataSaidaPrevista;
     private LocalDate dataSaida;
 
+    // Mesma regra do quarto: null só em estadia encerrada (histórico sem essa informação).
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
     private SituacaoClinica situacaoClinica;
 
     // Construtor vazio exigido pelo JPA (protected: o resto do código usa o construtor completo).

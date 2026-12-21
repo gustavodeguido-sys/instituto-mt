@@ -3,13 +3,19 @@ package br.org.maistransplantes.hospedes;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import br.org.maistransplantes.hospedes.dto.DadosHistoricoDto;
+import br.org.maistransplantes.hospedes.dto.EstadiaHistoricoDto;
+import br.org.maistransplantes.hospedes.dto.EstatisticasHospedesDto;
 import br.org.maistransplantes.hospedes.dto.HospedeDto;
+import br.org.maistransplantes.hospedes.dto.NovaEstadiaHistoricoDto;
 import br.org.maistransplantes.hospedes.dto.NovoHospedeDto;
+import br.org.maistransplantes.hospedes.dto.PacienteDto;
 import br.org.maistransplantes.hospedes.dto.ResumoHospedesDto;
 import jakarta.validation.Valid;
 
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.List;
 import java.util.UUID;
 
@@ -19,6 +25,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 
 
@@ -26,8 +33,20 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 @RequestMapping("/api/hospedes")
 public class HospedeController {
     private final HospedeService service;
-    public HospedeController(HospedeService service) {
+    private final EstatisticasHospedesService estatisticas;
+
+    public HospedeController(HospedeService service, EstatisticasHospedesService estatisticas) {
         this.service = service;
+        this.estatisticas = estatisticas;
+    }
+
+    // Aba "Estatísticas". inicio/fim no formato AAAA-MM, opcionais (sem eles: da primeira
+    // estadia até o mês atual). O Spring converte "2026-01" em YearMonth sozinho.
+    @GetMapping("/estatisticas")
+    public EstatisticasHospedesDto estatisticas(
+            @RequestParam(required = false) YearMonth inicio,
+            @RequestParam(required = false) YearMonth fim) {
+        return estatisticas.calcular(inicio, fim, LocalDate.now());
     }
 
     @GetMapping 
@@ -40,7 +59,33 @@ public class HospedeController {
         return service.resumir(LocalDate.now());
     }
 
-    @PostMapping 
+    // Aba "Histórico": estadias encerradas.
+    @GetMapping("/historico")
+    public List<EstadiaHistoricoDto> historico() {
+        return service.listarHistorico();
+    }
+
+    // Registra uma estadia que já terminou (entrada e saída no passado).
+    @PostMapping("/historico")
+    @ResponseStatus(HttpStatus.CREATED)
+    public EstadiaHistoricoDto cadastrarHistorico(@Valid @RequestBody NovaEstadiaHistoricoDto dados) {
+        return service.cadastrarHistorico(dados, LocalDate.now());
+    }
+
+    // Pacientes já cadastrados, para os formulários sugerirem quem volta à casa.
+    @GetMapping("/pacientes")
+    public List<PacienteDto> pacientes() {
+        return service.listarPacientes();
+    }
+
+    // Completa os dados de uma estadia encerrada (nascimento, origem, tipo, situação).
+    @PutMapping("/historico/{id}")
+    public EstadiaHistoricoDto atualizarHistorico(@PathVariable UUID id,
+            @Valid @RequestBody DadosHistoricoDto dados) {
+        return service.atualizarHistorico(id, dados);
+    }
+
+    @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public HospedeDto cadastrar(@Valid @RequestBody NovoHospedeDto dados) {
         return service.cadastrar(dados);

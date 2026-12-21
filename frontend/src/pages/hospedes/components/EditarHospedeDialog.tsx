@@ -10,9 +10,14 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { CamposHospede } from '@/components/CamposHospede'
-import { lerFormHospede } from '@/lib/hospedes'
+import { dadosPacienteDe, lerFormHospede } from '@/lib/hospedes'
 import { atualizarHospede } from '@/services/HospedesService'
-import { NUMEROS_QUARTO, type Hospede, type NumeroQuarto } from '@/types/hospedes'
+import {
+  NUMEROS_QUARTO,
+  type DadosPaciente,
+  type Hospede,
+  type NumeroQuarto,
+} from '@/types/hospedes'
 
 interface EditarHospedeDialogProps {
   // Hóspede sendo editado; null = modal fechado. Quem escolhe é o lápis da tabela.
@@ -24,7 +29,7 @@ interface EditarHospedeDialogProps {
 export function EditarHospedeDialog({ hospede, onFechar, onSalvo }: EditarHospedeDialogProps) {
   return (
     <Dialog open={hospede !== null} onOpenChange={(aberto) => !aberto && onFechar()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="font-bold">Editar hóspede</DialogTitle>
           <DialogDescription>
@@ -55,17 +60,25 @@ function FormEdicao({
   const [quarto, setQuarto] = useState<NumeroQuarto | null>(
     NUMEROS_QUARTO.find((numero) => numero === hospede.quarto) ?? null,
   )
+  // Paciente começa com os dados atuais; sem lista de sugestões: na edição ele não muda.
+  const [paciente, setPaciente] = useState<DadosPaciente>(() => dadosPacienteDe(hospede))
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!paciente.tipoTransplante) return setErro('Escolha o tipo de transplante.')
     if (!quarto) return setErro('Escolha o quarto do hóspede.')
 
+    // Lê o formulário antes do await: depois dele o React pode ter descartado o evento.
+    const dados = lerFormHospede(event.currentTarget, quarto, {
+      ...paciente,
+      tipoTransplante: paciente.tipoTransplante,
+    })
     setSalvando(true)
     setErro(null)
     try {
-      await atualizarHospede(hospede.id, lerFormHospede(event.currentTarget, quarto))
+      await atualizarHospede(hospede.id, dados)
       onSalvo?.()
       onFechar()
     } catch (e) {
@@ -80,9 +93,12 @@ function FormEdicao({
     <form onSubmit={handleSubmit}>
       <CamposHospede
         hospede={hospede}
+        paciente={paciente}
+        onPacienteChange={setPaciente}
         quarto={quarto}
         onQuartoChange={setQuarto}
         quartoInvalido={erro !== null && !quarto}
+        tipoInvalido={erro !== null && !paciente.tipoTransplante}
       />
       {erro && (
         <p role="alert" className="mt-4 text-sm text-red-600">{erro}</p>

@@ -29,6 +29,11 @@ export function nomeDoMesSemAno(mes: string, curto = false) {
   return nome.replace('.', '')
 }
 
+// '2026-05' -> 'mai/26' (eixo de gráficos que atravessam a virada do ano)
+export function mesCurtoComAno(mes: string) {
+  return `${nomeDoMesSemAno(mes, true)}/${mes.slice(2, 4)}`
+}
+
 // '2026-10' -> '2026-09' (funciona na virada do ano: '2026-01' -> '2025-12')
 export function mesAnterior(mes: string) {
   const [ano, numero] = mes.split('-').map(Number)

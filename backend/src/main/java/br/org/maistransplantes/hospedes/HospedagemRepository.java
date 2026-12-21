@@ -2,6 +2,7 @@ package br.org.maistransplantes.hospedes;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -16,7 +17,28 @@ public interface HospedagemRepository extends JpaRepository<Hospedagem, UUID> {
     @EntityGraph(attributePaths = {"paciente", "quarto"})
     List<Hospedagem> findByDataSaidaIsNullAndDataEntradaAfterOrderByDataEntradaAsc(LocalDate hoje);
 
+    // Aba "Histórico": estadias encerradas, da saída mais recente para a mais antiga.
+    // O quarto é opcional nelas (histórico da planilha): com o @ManyToOne opcional, o
+    // EntityGraph usa LEFT JOIN e as estadias sem quarto também vêm.
+    @EntityGraph(attributePaths = {"paciente", "acompanhante", "quarto"})
+    List<Hospedagem> findByDataSaidaIsNotNullOrderByDataSaidaDescDataEntradaDesc();
+
+    // Primeira estadia registrada: início do período "desde o começo" das estatísticas.
+    Optional<Hospedagem> findFirstByOrderByDataEntradaAsc();
+
     boolean existsByPacienteIdAndDataSaidaIsNull(UUID pacienteId);
+
+    // O paciente já tem alguma estadia que encosta no período [inicio, fim]? Evita
+    // registrar a mesma estadia duas vezes no histórico. Estadia sem saída conta como
+    // aberta até hoje e além.
+    @Query("""
+        SELECT count(h) > 0 FROM Hospedagem h
+        WHERE h.paciente.id = :pacienteId
+          AND h.dataEntrada <= :fim
+          AND (h.dataSaida IS NULL OR h.dataSaida >= :inicio)
+        """)
+    boolean existeEstadiaNoPeriodo(@Param("pacienteId") UUID pacienteId,
+            @Param("inicio") LocalDate inicio, @Param("fim") LocalDate fim);
     long countByQuartoIdAndDataSaidaIsNull(Long quartoId);
 
     @EntityGraph(attributePaths = {"paciente", "acompanhante", "quarto"})
