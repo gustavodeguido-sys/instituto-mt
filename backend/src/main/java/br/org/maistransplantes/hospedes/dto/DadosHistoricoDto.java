@@ -26,5 +26,11 @@ public record DadosHistoricoDto(
     LocalDate dataNascimento,
 
     // Situação clínica DESTA estadia (os campos acima são do paciente).
-    SituacaoClinica situacaoClinica
+    SituacaoClinica situacaoClinica,
+
+    // Correção das datas desta estadia (ex.: saída registrada com a data errada).
+    // null = mantém a data atual; assim uma versão antiga do front, que não envia estes
+    // campos, continua funcionando sem apagar nada.
+    LocalDate dataEntrada,
+    LocalDate dataSaida
 ) {}

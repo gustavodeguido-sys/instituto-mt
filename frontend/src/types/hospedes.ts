@@ -92,9 +92,18 @@ export interface EstadiaHistorico {
 }
 
 // Corpo do PUT /api/hospedes/historico/{id}. Só o nome é obrigatório.
+// As datas corrigem a estadia (ex.: saída gravada com o dia errado); o backend aceita
+// null nelas e mantém a data atual.
 export type DadosHistorico = Pick<
   EstadiaHistorico,
-  'paciente' | 'tipoTransplante' | 'cidade' | 'uf' | 'dataNascimento' | 'situacaoClinica'
+  | 'paciente'
+  | 'tipoTransplante'
+  | 'cidade'
+  | 'uf'
+  | 'dataNascimento'
+  | 'situacaoClinica'
+  | 'dataEntrada'
+  | 'dataSaida'
 >
 
 // Paciente já cadastrado (GET /api/hospedes/pacientes). Os formulários sugerem o cadastro
@@ -166,7 +175,14 @@ export interface EstatisticasHospedes {
   pacientesSemTipo: number
 }
 
+// Corpo do POST /api/hospedes/{id}/saida. Espelha o RegistrarSaidaDto.
+// null = hoje (o backend decide a data).
+export interface RegistrarSaida {
+  dataSaida: string | null
+}
+
 // Corpo do POST /api/hospedes/historico: estadia que já terminou (sem quarto).
+// É o que o "Adicionar hóspede" envia com "Já saiu da casa" marcado.
 export type NovaEstadiaHistorico = DadosPaciente & {
   acompanhante: string
   parentesco: string | null

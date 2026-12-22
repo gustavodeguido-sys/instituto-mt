@@ -54,6 +54,8 @@ public class SecurityConfig {
             // Trocar a própria senha: basta estar logado, mesmo com senha provisória.
             .requestMatchers("/api/auth/**").authenticated()
             .requestMatchers("/api/usuarios/**").hasRole("ADMIN")
+            // Excluir estadia apaga dado de verdade (a saída só encerra): só administrador.
+            .requestMatchers(HttpMethod.DELETE, "/api/hospedes/historico/**").hasRole("ADMIN")
             // O resto exige um perfil. Token de senha provisória não tem nenhum
             // (ver autoridades abaixo), então recebe 403 até a pessoa trocar a senha.
             .anyRequest().hasAnyRole("ADMIN", "USUARIO"))

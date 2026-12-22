@@ -177,12 +177,16 @@ public class HospedeService {
     // POST /api/hospedes/{id}/saida — encerra a hospedagem (check-out).
     // Não apaga nada: a hospedagem só ganha data de saída. Assim ela sai da lista e
     // libera a vaga, mas continua no histórico usado pelo relatório de hospedagem.
+    // dataSaida null = hoje (o caso comum, e o que uma versão antiga do front envia);
+    // informada = a pessoa saiu antes e a saída está sendo registrada depois.
     @Transactional
-    public void registrarSaida(UUID id, LocalDate hoje) {
+    public void registrarSaida(UUID id, LocalDate dataSaida, LocalDate hoje) {
         Hospedagem h = buscarEmAndamento(id);
         if (h.getDataEntrada().isAfter(hoje))
             throw new RegraNegocioException("Esta hospedagem ainda não começou: não há saída para registrar.");
-        h.setDataSaida(hoje);
+        LocalDate saida = dataSaida != null ? dataSaida : hoje;
+        validarPeriodoEncerrado(h.getDataEntrada(), saida, hoje);
+        h.setDataSaida(saida);
     }
 
     // GET /api/hospedes/historico — estadias encerradas (aba "Histórico").
@@ -193,10 +197,11 @@ public class HospedeService {
     }
 
     // PUT /api/hospedes/historico/{id} — completa os dados de uma estadia encerrada:
-    // nascimento, origem e tipo de transplante (do paciente) e a situação clínica (da
-    // estadia). Datas e acompanhante não mudam aqui: são o registro do que aconteceu.
+    // nascimento, origem e tipo de transplante (do paciente), a situação clínica e, se
+    // vierem, as datas de entrada e saída (da estadia). As datas podem ser corrigidas
+    // porque uma saída pode ter sido registrada com o dia errado.
     @Transactional
-    public EstadiaHistoricoDto atualizarHistorico(UUID id, DadosHistoricoDto dados) {
+    public EstadiaHistoricoDto atualizarHistorico(UUID id, DadosHistoricoDto dados, LocalDate hoje) {
         Hospedagem h = hospedagem.findById(id)
             .orElseThrow(() -> new RecursoNaoEncontradoException("Hospedagem não encontrada."));
         if (h.getDataSaida() == null)
@@ -211,6 +216,19 @@ public class HospedeService {
             throw new RegraNegocioException(
                 "Este paciente está hospedado agora: o tipo de transplante é obrigatório.");
 
+        // Datas: null = mantém a atual. Só confere as regras se alguma mudou, para quem
+        // só está completando nascimento/tipo não esbarrar num problema antigo das datas.
+        LocalDate entrada = dados.dataEntrada() != null ? dados.dataEntrada() : h.getDataEntrada();
+        LocalDate saida = dados.dataSaida() != null ? dados.dataSaida() : h.getDataSaida();
+        if (!entrada.equals(h.getDataEntrada()) || !saida.equals(h.getDataSaida())) {
+            validarPeriodoEncerrado(entrada, saida, hoje);
+            if (hospedagem.existeOutraEstadiaNoPeriodo(p.getId(), h.getId(), entrada, saida))
+                throw new RegraNegocioException(
+                    "Este paciente já tem outra estadia registrada nesse período.");
+            h.setDataEntrada(entrada);
+            h.setDataSaida(saida);
+        }
+
         // Os dados do paciente valem para todas as estadias dele.
         preencherPaciente(p, dados.paciente(), tipo, dados.cidade(), dados.uf(), dados.dataNascimento());
         h.setSituacaoClinica(dados.situacaoClinica());
@@ -219,15 +237,11 @@ public class HospedeService {
         return EstadiaHistoricoDto.de(h);
     }
 
-    // POST /api/hospedes/historico — registra uma estadia que já terminou (ex.: uma que
-    // faltou na planilha). Sem quarto: ela não ocupa vaga hoje.
+    // POST /api/hospedes/historico — registra uma estadia que já terminou ("Adicionar
+    // hóspede" com "Já saiu da casa" marcado). Sem quarto: ela não ocupa vaga hoje.
     @Transactional
     public EstadiaHistoricoDto cadastrarHistorico(NovaEstadiaHistoricoDto dados, LocalDate hoje) {
-        if (dados.dataSaida().isBefore(dados.dataEntrada()))
-            throw new RegraNegocioException("A saída não pode ser antes da entrada.");
-        if (dados.dataSaida().isAfter(hoje))
-            throw new RegraNegocioException("A saída precisa ser até hoje. Para quem ainda está "
-                + "na casa, use \"Adicionar hóspede\".");
+        validarPeriodoEncerrado(dados.dataEntrada(), dados.dataSaida(), hoje);
 
         if (dados.pacienteId() != null) {
             if (hospedagem.existeEstadiaNoPeriodo(dados.pacienteId(), dados.dataEntrada(), dados.dataSaida()))
@@ -246,6 +260,36 @@ public class HospedeService {
         var nova = hospedagem.save(new Hospedagem(p, a, null,
             dados.dataEntrada(), null, dados.dataSaida(), dados.situacaoClinica()));
         return EstadiaHistoricoDto.de(nova);
+    }
+
+    // DELETE /api/hospedes/historico/{id} — exclui uma estadia lançada por engano (ex.:
+    // duplicada). Diferente da saída, aqui o registro some de verdade; por isso só
+    // administrador (SecurityConfig) e só estadia encerrada: a em andamento tem a vaga no
+    // quarto e aparece no Resumo, então primeiro se registra a saída.
+    @Transactional
+    public void excluirHistorico(UUID id) {
+        Hospedagem h = hospedagem.findById(id)
+            .orElseThrow(() -> new RecursoNaoEncontradoException("Hospedagem não encontrada."));
+        if (h.getDataSaida() == null)
+            throw new RegraNegocioException(
+                "Esta hospedagem está em andamento: registre a saída antes de excluir.");
+
+        Paciente p = h.getPaciente();
+        Acompanhante a = h.getAcompanhante();
+        hospedagem.delete(h);
+        // flush: manda o DELETE ao banco agora, para as contagens abaixo já não verem a
+        // estadia excluída.
+        hospedagem.flush();
+
+        // Um lançamento errado costuma criar paciente/acompanhante novos (nome digitado
+        // sem "Usar cadastro"). Sem nenhuma outra estadia, eles saem também; senão o
+        // paciente duplicado continuaria aparecendo nas sugestões de "Já passou pela casa?".
+        if (!hospedagem.existsByPacienteId(p.getId())) {
+            acompanhante.deleteAll(acompanhante.findByPacienteId(p.getId()));
+            paciente.delete(p);
+        } else if (!hospedagem.existsByAcompanhanteId(a.getId())) {
+            acompanhante.delete(a);
+        }
     }
 
     // Paciente existente (pacienteId) com os dados atualizados, ou um paciente novo.
@@ -280,6 +324,17 @@ public class HospedeService {
             }
         }
         return acompanhante.save(new Acompanhante(nome.trim(), vazioParaNull(parentesco), p));
+    }
+
+    // Regras de uma estadia encerrada, usadas no check-out, no cadastro de estadia que já
+    // terminou e na correção de datas do histórico: saída entre a entrada e hoje.
+    // (O banco também recusa saída antes da entrada, pelo CHECK da V7.)
+    private static void validarPeriodoEncerrado(LocalDate entrada, LocalDate saida, LocalDate hoje) {
+        if (saida.isBefore(entrada))
+            throw new RegraNegocioException("A saída não pode ser antes da entrada.");
+        if (saida.isAfter(hoje))
+            throw new RegraNegocioException("A data de saída não pode estar no futuro. Para quem "
+                + "ainda está na casa, deixe \"Já saiu da casa\" desmarcado.");
     }
 
     private static String chaveNome(String nome) {

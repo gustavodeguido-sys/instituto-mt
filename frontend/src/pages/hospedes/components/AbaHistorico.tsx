@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ChangeEvent } from 'react'
-import { History, Pencil, Search } from 'lucide-react'
+import { History, Pencil, Search, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -12,13 +12,14 @@ import {
 } from '@/components/ui/table'
 import { formatarData } from '@/lib/datas'
 import { ROTULOS_TIPO_TRANSPLANTE } from '@/lib/hospedes'
+import { lerSessao } from '@/services/AuthService'
 import { buscarHistorico } from '@/services/HospedesService'
 import type { EstadiaHistorico } from '@/types/hospedes'
 import { situacoes } from '../rotulos'
 import { normalizar } from '@/lib/texto'
 import { formatarDias, formatarOrigem, pendenciasDaEstadia } from '../utils'
 import { EditarHistoricoDialog } from './EditarHistoricoDialog'
-import { NovaEstadiaHistoricoBtn } from './NovaEstadiaHistoricoBtn'
+import { ExcluirEstadiaDialog } from './ExcluirEstadiaDialog'
 import { Paginacao } from './Paginacao'
 
 const ITENS_POR_PAGINA = 10
@@ -45,6 +46,10 @@ export function AbaHistorico({ versao, onAlterado }: AbaHistoricoProps) {
   const [filtro, setFiltro] = useState<FiltroHistorico>('todas')
   const [pagina, setPagina] = useState(1)
   const [editada, setEditada] = useState<EstadiaHistorico | null>(null)
+  const [excluida, setExcluida] = useState<EstadiaHistorico | null>(null)
+  // Excluir é só de administrador: o perfil decide se o botão aparece; quem protege
+  // de verdade é o backend (403).
+  const ehAdmin = lerSessao()?.perfil === 'admin'
 
   // Mesmo padrão das outras telas: busca ao aparecer e a cada nova versão; `cancelado`
   // descarta a resposta de uma busca antiga que chegue depois da nova.
@@ -170,10 +175,6 @@ export function AbaHistorico({ versao, onAlterado }: AbaHistoricoProps) {
               )
             })}
           </div>
-          <NovaEstadiaHistoricoBtn
-            onCadastrada={onAlterado}
-            className="ml-[0.4vw] h-[3.6vh] min-h-7 px-3 text-[clamp(11px,0.9vw,14px)]"
-          />
         </div>
       </div>
 
@@ -259,14 +260,27 @@ export function AbaHistorico({ versao, onAlterado }: AbaHistoricoProps) {
                       )}
                     </TableCell>
                     <TableCell className="pr-[1.4vw]">
-                      <div className="flex justify-end">
+                      <div className="flex justify-end gap-1">
+                        {ehAdmin && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon-xs"
+                            onClick={() => setExcluida(estadia)}
+                            aria-label={`Excluir estadia de ${estadia.paciente}`}
+                            title="Excluir estadia (lançada por engano)"
+                            className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                          >
+                            <Trash2 />
+                          </Button>
+                        )}
                         <Button
                           type="button"
                           variant="outline"
                           size="icon-xs"
                           onClick={() => setEditada(estadia)}
-                          aria-label={`Completar dados de ${estadia.paciente}`}
-                          title="Completar dados"
+                          aria-label={`Editar estadia de ${estadia.paciente}`}
+                          title="Editar estadia (dados e datas)"
                         >
                           <Pencil />
                         </Button>
@@ -295,6 +309,11 @@ export function AbaHistorico({ versao, onAlterado }: AbaHistoricoProps) {
         estadiasDoPaciente={editada ? (totais.estadiasPorPaciente.get(editada.pacienteId) ?? 1) : 1}
         onFechar={() => setEditada(null)}
         onSalvo={onAlterado}
+      />
+      <ExcluirEstadiaDialog
+        estadia={excluida}
+        onFechar={() => setExcluida(null)}
+        onExcluida={onAlterado}
       />
     </section>
   )
@@ -328,7 +347,7 @@ function EstadoHistorico({
       <p className="text-slate-500">
         {temBuscaOuFiltro
           ? 'Tente outro nome ou cidade, ou volte para "Todas".'
-          : 'Elas aparecem aqui quando a saída é registrada em "Hospedados agora", ou use "Registrar estadia antiga".'}
+          : 'Elas aparecem aqui quando a saída é registrada em "Hospedados agora", ou em "Adicionar hóspede" com "Já saiu da casa" marcado.'}
       </p>
     </div>
   )

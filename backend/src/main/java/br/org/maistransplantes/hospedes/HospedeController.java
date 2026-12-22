@@ -10,6 +10,7 @@ import br.org.maistransplantes.hospedes.dto.HospedeDto;
 import br.org.maistransplantes.hospedes.dto.NovaEstadiaHistoricoDto;
 import br.org.maistransplantes.hospedes.dto.NovoHospedeDto;
 import br.org.maistransplantes.hospedes.dto.PacienteDto;
+import br.org.maistransplantes.hospedes.dto.RegistrarSaidaDto;
 import br.org.maistransplantes.hospedes.dto.ResumoHospedesDto;
 import jakarta.validation.Valid;
 
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -78,11 +80,19 @@ public class HospedeController {
         return service.listarPacientes();
     }
 
-    // Completa os dados de uma estadia encerrada (nascimento, origem, tipo, situação).
+    // Completa os dados de uma estadia encerrada (nascimento, origem, tipo, situação) e
+    // corrige as datas, se vierem.
     @PutMapping("/historico/{id}")
     public EstadiaHistoricoDto atualizarHistorico(@PathVariable UUID id,
             @Valid @RequestBody DadosHistoricoDto dados) {
-        return service.atualizarHistorico(id, dados);
+        return service.atualizarHistorico(id, dados, LocalDate.now());
+    }
+
+    // Exclui uma estadia encerrada lançada por engano. Só ADMIN (regra no SecurityConfig).
+    @DeleteMapping("/historico/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void excluirHistorico(@PathVariable UUID id) {
+        service.excluirHistorico(id);
     }
 
     @PostMapping
@@ -99,10 +109,13 @@ public class HospedeController {
 
     // POST (e não DELETE): nada é apagado, a hospedagem só ganha data de saída e
     // continua no histórico. 204: deu certo e não há corpo para devolver.
+    // Corpo opcional (required = false): sem ele, ou sem dataSaida, a saída é hoje.
+    // Assim uma versão antiga do front, que manda o POST vazio, continua funcionando.
     @PostMapping("/{id}/saida")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void registrarSaida(@PathVariable UUID id) {
-        service.registrarSaida(id, LocalDate.now());
+    public void registrarSaida(@PathVariable UUID id,
+            @RequestBody(required = false) RegistrarSaidaDto dados) {
+        service.registrarSaida(id, dados == null ? null : dados.dataSaida(), LocalDate.now());
     }
 
 

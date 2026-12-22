@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -12,9 +13,13 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { CamposHospede } from "@/components/CamposHospede";
-import { PACIENTE_VAZIO, lerFormHospede } from "@/lib/hospedes";
+import { PACIENTE_VAZIO, lerFormEstadiaEncerrada, lerFormHospede } from "@/lib/hospedes";
 import type { DadosPaciente, NumeroQuarto, PacienteCadastrado } from "@/types/hospedes";
-import { buscarPacientes, cadastrarHospede } from "@/services/HospedesService";
+import {
+  buscarPacientes,
+  cadastrarEstadiaHistorico,
+  cadastrarHospede,
+} from "@/services/HospedesService";
 
 interface NovoHospedeBtnProps {
   className?: string;
@@ -41,6 +46,9 @@ export default function NovoHospedeBtn({
   const [paciente, setPaciente] = useState<DadosPaciente>(PACIENTE_VAZIO)
   // Pacientes já cadastrados, para sugerir quando alguém volta à casa.
   const [pacientes, setPacientes] = useState<PacienteCadastrado[]>([])
+  // useState: "Já saiu da casa". Marcado, o mesmo formulário registra uma estadia que
+  // já terminou (vai para o Histórico), em vez de um hóspede que está chegando.
+  const [jaSaiu, setJaSaiu] = useState(false)
 
   // useEffect com [open]: busca a lista sempre que o modal abre (pode ter mudado desde
   // a última vez). Se falhar, o cadastro continua funcionando, só sem sugestões.
@@ -60,10 +68,31 @@ export default function NovoHospedeBtn({
     setErro(null)
     setQuarto(null)
     setPaciente(PACIENTE_VAZIO)
+    setJaSaiu(false)
   }
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
+    // Estadia que já terminou: outro endpoint (POST /hospedes/historico), sem quarto,
+    // com data de saída; tipo e situação podem ficar sem informação.
+    if (jaSaiu) {
+      const dados = lerFormEstadiaEncerrada(event.currentTarget, paciente)
+      setCadastrando(true)
+      setErro(null)
+      try {
+        await cadastrarEstadiaHistorico(dados)
+        toast.success('Estadia registrada no Histórico.')
+        onCadastrado?.()
+        handleOpenChange(false)
+      } catch (e) {
+        // Ex.: "Este paciente já tem uma estadia registrada nesse período." (422)
+        setErro(e instanceof Error ? e.message : 'Não foi possível registrar a estadia.')
+      } finally {
+        setCadastrando(false)
+      }
+      return
+    }
 
     // O `required` do HTML não vale para o Select do Base UI, então validamos aqui.
     if (!paciente.tipoTransplante) return setErro('Escolha o tipo de transplante.')
@@ -105,8 +134,9 @@ export default function NovoHospedeBtn({
         <DialogHeader>
           <DialogTitle className="font-bold">Adicionar hóspede</DialogTitle>
           <DialogDescription>
-            Cadastre o paciente e o acompanhante hospedados na casa. Se o paciente já
-            esteve aqui, use o cadastro dele quando o nome aparecer.
+            Cadastre o paciente e o acompanhante. Para quem já passou pela casa, marque
+            "Já saiu da casa" e informe a data de saída. Se o paciente já esteve aqui, use
+            o cadastro dele quando o nome aparecer.
           </DialogDescription>
         </DialogHeader>
 
@@ -117,8 +147,13 @@ export default function NovoHospedeBtn({
             pacientes={pacientes}
             quarto={quarto}
             onQuartoChange={setQuarto}
-            quartoInvalido={erro !== null && !quarto}
-            tipoInvalido={erro !== null && !paciente.tipoTransplante}
+            quartoInvalido={erro !== null && !jaSaiu && !quarto}
+            tipoInvalido={erro !== null && !jaSaiu && !paciente.tipoTransplante}
+            jaSaiu={jaSaiu}
+            onJaSaiuChange={(marcado) => {
+              setJaSaiu(marcado)
+              setErro(null)
+            }}
           />
           {erro && (
             <p role="alert" className="mt-4 text-sm text-red-600">{erro}</p>
@@ -129,7 +164,7 @@ export default function NovoHospedeBtn({
               Cancelar
             </DialogClose>
             <Button type="submit" disabled={cadastrando}>
-              {cadastrando ? "Salvando..." : "Salvar hóspede"}
+              {cadastrando ? "Salvando..." : jaSaiu ? "Registrar estadia" : "Salvar hóspede"}
             </Button>
           </DialogFooter>
         </form>
