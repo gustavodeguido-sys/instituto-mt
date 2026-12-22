@@ -28,6 +28,10 @@ public interface HospedagemRepository extends JpaRepository<Hospedagem, UUID> {
 
     boolean existsByPacienteIdAndDataSaidaIsNull(UUID pacienteId);
 
+    // Usados ao excluir uma estadia: o paciente/acompanhante ainda aparece em outra?
+    boolean existsByPacienteId(UUID pacienteId);
+    boolean existsByAcompanhanteId(UUID acompanhanteId);
+
     // O paciente já tem alguma estadia que encosta no período [inicio, fim]? Evita
     // registrar a mesma estadia duas vezes no histórico. Estadia sem saída conta como
     // aberta até hoje e além.
@@ -38,6 +42,18 @@ public interface HospedagemRepository extends JpaRepository<Hospedagem, UUID> {
           AND (h.dataSaida IS NULL OR h.dataSaida >= :inicio)
         """)
     boolean existeEstadiaNoPeriodo(@Param("pacienteId") UUID pacienteId,
+            @Param("inicio") LocalDate inicio, @Param("fim") LocalDate fim);
+
+    // Mesma conta, sem olhar a própria estadia: usada ao corrigir as datas dela.
+    @Query("""
+        SELECT count(h) > 0 FROM Hospedagem h
+        WHERE h.paciente.id = :pacienteId
+          AND h.id <> :ignorar
+          AND h.dataEntrada <= :fim
+          AND (h.dataSaida IS NULL OR h.dataSaida >= :inicio)
+        """)
+    boolean existeOutraEstadiaNoPeriodo(@Param("pacienteId") UUID pacienteId,
+            @Param("ignorar") UUID ignorar,
             @Param("inicio") LocalDate inicio, @Param("fim") LocalDate fim);
     long countByQuartoIdAndDataSaidaIsNull(Long quartoId);
 

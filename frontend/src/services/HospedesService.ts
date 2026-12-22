@@ -7,6 +7,7 @@ import type {
   NovaEstadiaHistorico,
   NovoHospede,
   PacienteCadastrado,
+  RegistrarSaida,
   ResumoHospedes,
 } from '@/types/hospedes'
 
@@ -49,7 +50,8 @@ export async function buscarPacientes(): Promise<PacienteCadastrado[]> {
   return api<PacienteCadastrado[]>('/hospedes/pacientes')
 }
 
-// Registra uma estadia que já terminou (entrada e saída no passado).
+// Registra uma estadia que já terminou (entrada e saída no passado): é o "Adicionar
+// hóspede" com "Já saiu da casa" marcado.
 export async function cadastrarEstadiaHistorico(dados: NovaEstadiaHistorico): Promise<EstadiaHistorico> {
   return api<EstadiaHistorico>('/hospedes/historico', { method: 'POST', body: JSON.stringify(dados) })
 }
@@ -63,8 +65,14 @@ export async function atualizarHistorico(id: string, dados: DadosHistorico): Pro
   })
 }
 
-// Check-out: o backend grava a data de saída (hoje). Nada é apagado; a hospedagem
+// Exclui uma estadia encerrada lançada por engano (só administrador; o backend confere).
+export async function excluirEstadiaHistorico(id: string): Promise<void> {
+  await api<void>(`/hospedes/historico/${id}`, { method: 'DELETE' })
+}
+
+// Check-out na data informada ('AAAA-MM-DD', até hoje). Nada é apagado; a hospedagem
 // sai da lista e libera a vaga, mas continua no relatório de hospedagem.
-export async function registrarSaida(id: string): Promise<void> {
-  await api<void>(`/hospedes/${id}/saida`, { method: 'POST' })
+export async function registrarSaida(id: string, dataSaida: string): Promise<void> {
+  const corpo: RegistrarSaida = { dataSaida }
+  await api<void>(`/hospedes/${id}/saida`, { method: 'POST', body: JSON.stringify(corpo) })
 }

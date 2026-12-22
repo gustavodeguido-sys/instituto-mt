@@ -2,6 +2,7 @@ import type {
   DadosPaciente,
   EstadiaHistorico,
   Hospede,
+  NovaEstadiaHistorico,
   NovoHospede,
   NumeroQuarto,
   SituacaoClinica,
@@ -81,5 +82,27 @@ export function lerFormHospede(
     quarto,
     dataEntrada: String(dados.get('dataEntrada')),
     situacao: dados.get('situacao') as SituacaoClinica,
+  }
+}
+
+// Mesmo formulário com "Já saiu da casa" marcado: vira uma estadia encerrada (vai para
+// o Histórico, sem quarto). O tipo de transplante e a situação podem ficar sem
+// informação, como no histórico importado da planilha.
+export function lerFormEstadiaEncerrada(
+  form: HTMLFormElement,
+  paciente: DadosPaciente,
+): NovaEstadiaHistorico {
+  const dados = new FormData(form)
+  const parentesco = String(dados.get('parentesco') ?? '').trim()
+  // A opção "Não informada" do select tem value "": vira null.
+  const situacao = String(dados.get('situacao') ?? '')
+
+  return {
+    ...limparDadosPaciente(paciente),
+    acompanhante: String(dados.get('acompanhante') ?? '').trim(),
+    parentesco: parentesco === '' ? null : parentesco,
+    dataEntrada: String(dados.get('dataEntrada')),
+    dataSaida: String(dados.get('dataSaida')),
+    situacaoClinica: situacao === '' ? null : (situacao as SituacaoClinica),
   }
 }

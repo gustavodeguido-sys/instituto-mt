@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
 import { CamposPaciente } from '@/components/CamposPaciente'
 import { Button } from '@/components/ui/button'
@@ -11,8 +11,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from '@/components/ui/field'
-import { formatarData } from '@/lib/datas'
+import { Field, FieldDescription, FieldGroup, FieldLegend, FieldSet } from '@/components/ui/field'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { formatarData, hojeIso } from '@/lib/datas'
 import { dadosPacienteDe, limparDadosPaciente } from '@/lib/hospedes'
 import { atualizarHistorico } from '@/services/HospedesService'
 import type { DadosPaciente, EstadiaHistorico, SituacaoClinica } from '@/types/hospedes'
@@ -30,8 +32,8 @@ interface EditarHistoricoDialogProps {
 
 /**
  * Completa os dados de uma estadia encerrada: nascimento, origem e tipo de transplante
- * (do paciente) e a situação clínica (desta estadia). Datas e acompanhante não mudam:
- * são o registro do que aconteceu.
+ * (do paciente) e, desta estadia, a situação clínica e as datas de entrada e saída
+ * (para corrigir uma saída registrada no dia errado). O acompanhante não muda aqui.
  */
 export function EditarHistoricoDialog({
   estadia,
@@ -43,7 +45,7 @@ export function EditarHistoricoDialog({
     <Dialog open={estadia !== null} onOpenChange={(aberto) => !aberto && onFechar()}>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle className="font-bold">Completar dados da estadia</DialogTitle>
+          <DialogTitle className="font-bold">Editar estadia</DialogTitle>
           {estadia && (
             <DialogDescription>
               {formatarData(estadia.dataEntrada)} a {formatarData(estadia.dataSaida)} (
@@ -78,8 +80,13 @@ function FormHistorico({
   onFechar: () => void
   onSalvo?: () => void
 }) {
+  const id = useId()
   const [paciente, setPaciente] = useState<DadosPaciente>(() => dadosPacienteDe(estadia))
   const [situacao, setSituacao] = useState<SituacaoClinica | null>(estadia.situacaoClinica)
+  // Datas controladas: o `min` da saída acompanha a entrada. Corrigem, por exemplo, uma
+  // saída que foi registrada com a data de hoje em vez do dia em que a pessoa saiu.
+  const [entrada, setEntrada] = useState(estadia.dataEntrada)
+  const [saida, setSaida] = useState(estadia.dataSaida)
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
 
@@ -97,6 +104,8 @@ function FormHistorico({
         uf: p.uf,
         dataNascimento: p.dataNascimento,
         situacaoClinica: situacao,
+        dataEntrada: entrada,
+        dataSaida: saida,
       })
       toast.success('Dados da estadia salvos.')
       onSalvo?.()
@@ -123,6 +132,32 @@ function FormHistorico({
 
         <FieldSet>
           <FieldLegend className="font-bold">Esta estadia</FieldLegend>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field>
+              <Label htmlFor={`${id}-entrada`}>Entrada</Label>
+              <Input
+                id={`${id}-entrada`}
+                type="date"
+                value={entrada}
+                onChange={(e) => setEntrada(e.target.value)}
+                max={saida || hojeIso()}
+                required
+              />
+            </Field>
+            <Field>
+              <Label htmlFor={`${id}-saida`}>Saída</Label>
+              {/* min/max: entre a entrada e hoje (o backend confere de novo). */}
+              <Input
+                id={`${id}-saida`}
+                type="date"
+                value={saida}
+                onChange={(e) => setSaida(e.target.value)}
+                min={entrada || undefined}
+                max={hojeIso()}
+                required
+              />
+            </Field>
+          </div>
           <CampoSituacaoClinica valor={situacao} onChange={setSituacao} />
         </FieldSet>
       </FieldGroup>

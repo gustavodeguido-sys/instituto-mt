@@ -336,7 +336,8 @@ br.org.maistransplantes/
 - JWT HS256 assinado com `jwt.segredo` (`SecurityConfig`), sessão stateless.
   Claims: `sub` (id), `nome`, `perfil`, `trocarSenha`.
 - `POST /api/auth/login` é público; `/api/auth/**` exige só estar logado (trocar senha
-  com senha provisória); `/api/usuarios/**` exige `ADMIN`; todo o resto exige
+  com senha provisória); `/api/usuarios/**` e `DELETE /api/hospedes/historico/**`
+  exigem `ADMIN`; todo o resto exige
   `ADMIN` ou `USUARIO`. Token com senha provisória não tem perfil → 403 até trocar.
 - Usuário entra por **`login`** (minúsculo, não é e-mail), tem `perfil`
   (`ADMIN`/`USUARIO`), `ativo` e `trocar_senha`.
@@ -386,9 +387,14 @@ esse JSON. Ao mudar um, atualizar o outro (no mesmo PR).
   - `POST /auth/login`, `POST /auth/trocar-senha`
   - `GET /dashboard/resumo`
   - `GET /hospedes`, `GET /hospedes/resumo`, `POST /hospedes`, `PUT /hospedes/{id}`,
-    `POST /hospedes/{id}/saida` (estadias em andamento)
-  - `GET /hospedes/historico`, `POST /hospedes/historico` (estadia que já terminou),
-    `PUT /hospedes/historico/{id}` (completa nascimento, origem, tipo e situação)
+    `POST /hospedes/{id}/saida` (corpo opcional `{ dataSaida }`; sem ele = hoje)
+    (estadias em andamento)
+  - `GET /hospedes/historico`, `POST /hospedes/historico` (estadia que já terminou: é o
+    "Adicionar hóspede" com "Já saiu da casa" marcado),
+    `PUT /hospedes/historico/{id}` (completa nascimento, origem, tipo e situação e corrige
+    as datas; `dataEntrada`/`dataSaida` null = mantém),
+    `DELETE /hospedes/historico/{id}` (só ADMIN; exclui estadia encerrada lançada por
+    engano e, se ficarem sem estadias, o paciente/acompanhante dela)
   - `GET /hospedes/pacientes` (pacientes cadastrados, para sugerir quem volta)
   - `GET /hospedes/estatisticas?inicio=AAAA-MM&fim=AAAA-MM` (opcionais; aba Estatísticas,
     calculada em `EstatisticasHospedesService`)
